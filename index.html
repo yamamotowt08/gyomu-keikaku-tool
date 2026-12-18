@@ -51,7 +51,8 @@
   .slots { list-style: none; padding: 0; margin: 12px 0 0; }
   .slots li { display: grid; grid-template-columns: 1.4em 13em minmax(0, 1fr) auto; gap: 4px 8px; align-items: center;
               padding: 6px 0; border-top: 1px dashed var(--line); }
-  .slots small { color: var(--sub); font-weight: normal; }
+  .slots small, .drop small { color: var(--sub); font-weight: normal; }
+  .slots li.over { background: var(--soft); outline: 2px dashed var(--accent-2); outline-offset: -2px; border-radius: 8px; }
   .mark { text-align: center; font-weight: bold; }
   .mark::before { content: "・"; color: var(--sub); }
   .mark.ok::before { content: "✓"; color: var(--ok); }
@@ -94,12 +95,13 @@
 
   <section class="card">
     <h2><span class="num">1</span>ファイルを入れる</h2>
-    <div class="drop" id="drop">ここにファイルをまとめてドラッグ　または　<button type="button" id="pickAll">ファイルを選ぶ</button></div>
+    <div class="drop" id="drop">ここにファイルをまとめてドラッグ　または　<button type="button" id="pickAll">ファイルを選ぶ</button>
+      <br><small>下の行の上にドラッグすると、その行に入ります</small></div>
     <ul class="slots">
-      <li><span class="mark" id="m-tpl"></span><b>業務計画書のひな形</b><span class="fname" id="n-tpl">Word（.docx）</span><button type="button" class="link" data-pick="tpl">選ぶ</button></li>
-      <li><span class="mark" id="m-spec"></span><b>特記仕様書</b><span class="fname" id="n-spec">PDF・Word</span><button type="button" class="link" data-pick="spec">選ぶ</button></li>
-      <li><span class="mark" id="m-addr"></span><b>連絡先</b><span class="fname" id="n-addr">Excel（会社の住所と技術者の一覧）</span><button type="button" class="link" data-pick="addr">選ぶ</button></li>
-      <li><span class="mark" id="m-map"></span><b>位置図 <small>なくても OK</small></b><span class="fname" id="n-map">PDF・画像</span><button type="button" class="link" data-pick="map">選ぶ</button></li>
+      <li data-kind="tpl"><span class="mark" id="m-tpl"></span><b>業務計画書のひな形</b><span class="fname" id="n-tpl">Word（.docx）</span><button type="button" class="link" data-pick="tpl">選ぶ</button></li>
+      <li data-kind="spec"><span class="mark" id="m-spec"></span><b>特記仕様書</b><span class="fname" id="n-spec">PDF・Word</span><button type="button" class="link" data-pick="spec">選ぶ</button></li>
+      <li data-kind="addr"><span class="mark" id="m-addr"></span><b>連絡先</b><span class="fname" id="n-addr">Excel（会社の住所と技術者の一覧）</span><button type="button" class="link" data-pick="addr">選ぶ</button></li>
+      <li data-kind="map"><span class="mark" id="m-map"></span><b>位置図 <small>なくても OK</small></b><span class="fname" id="n-map">PDF・画像</span><button type="button" class="link" data-pick="map">選ぶ</button></li>
     </ul>
     <p class="status" id="status" aria-live="polite"></p>
     <input type="file" id="fileAll" multiple hidden>
@@ -153,7 +155,7 @@
   </section>
 
   <footer>
-    v<span id="ver">1.0.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.0.1</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -733,29 +735,42 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const n = file.name, x = extOf(n);
     if (/^(xlsx|xlsm|xls|csv)$/.test(x)) return 'addr';
     if (/^(png|jpe?g|gif|bmp)$/.test(x)) return 'map';
-    if (/位置図|地図|案内図|位置|map/i.test(n)) return 'map';
     if (/特記|仕様書/.test(n)) return 'spec';
-    if (/計画書|ひな形|雛形|様式|テンプレ/.test(n)) return 'tpl';
+    if (/位置図|位置|地図|案内図|map/i.test(n)) return 'map';
+    if (/^(docx|doc|dotx)$/.test(x) && /計画書|ひな形|雛形|様式|テンプレ/.test(n)) return 'tpl';
     if (x === 'docx' || x === 'dotx') {
       try {
         const zip = await JSZip.loadAsync(await file.arrayBuffer());
-        const xml = await zip.file('word/document.xml').async('string');
-        return /業\s*務\s*計\s*画\s*書/.test(xml.replace(/<[^>]+>/g, '').slice(0, 4000)) ? 'tpl' : 'spec';
+        const t = (await zip.file('word/document.xml').async('string')).replace(/<[^>]+>/g, '').replace(/\s/g, '');
+        // ひな形は、はじめに「業務計画書」の題があるか、「業務組織計画」「打合せ計画」の章がある。
+        // 特記仕様書は、はじめに「特記仕様書」の題がある（中の「業務計画書を作成する」では決めない）
+        const head = t.slice(0, 200);
+        if (/特記仕様書/.test(head)) return 'spec';
+        return /業務計画書/.test(head) || (/業務組織計画/.test(t) && /打合せ計画/.test(t)) ? 'tpl' : 'spec';
       } catch (e) { return 'spec'; }
     }
-    if (x === 'doc') return 'spec';
     if (x === 'pdf') {
       try {
         const doc = await openPdf(await file.arrayBuffer());
-        const p = await doc.getPage(1);
-        const t = (await p.getTextContent()).items.map(i => i.str || '').join('');
+        const pages = doc.numPages;
+        let t = '';
+        for (let i = 1; i <= Math.min(3, pages); i++) t += (await (await doc.getPage(i)).getTextContent()).items.map(it => it.str || '').join('');
         doc.destroy();
-        return t.replace(/\s/g, '').length > 200 ? 'spec' : 'map';
+        if (/仕様書|業務委託|業務の目的|業務内容|適用範囲|履行期間|業務期間|貸与/.test(t.replace(/\s/g, ''))) return 'spec';
+        // 位置図はふつう 1 ページ。表紙の文字が少ない特記仕様書や、スキャンした特記仕様書は 2 ページ以上
+        if (pages >= 2) return 'spec';
+        return state.map && !state.spec ? 'spec' : 'map';
       } catch (e) { return 'spec'; }
     }
     return 'spec';
   }
 
+  const SLOT_NAME = { tpl: '業務計画書のひな形', spec: '特記仕様書', addr: '連絡先', map: '位置図' };
+  const placed = [];   // 入れたファイルと行（新しい順）
+  function showPlaced() {
+    setStatus(placed.slice(0, 4).map(([n, k]) => `「${n}」→ ${SLOT_NAME[k]}`).join('\n') +
+      '\nちがう行に入ったときは、ファイルを正しい行の上にドラッグしてください。');
+  }
   let queue = Promise.resolve();
   function addFiles(files, kind) {
     for (const f of files) queue = queue.then(() => loadFile(f, kind)).catch(e => console.error(e));
@@ -763,6 +778,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   async function loadFile(file, kind) {
     kind = kind || await guessKind(file);
     const x = extOf(file.name);
+    placed.unshift([file.name, kind]);
+    showPlaced();
     setSlot(kind, 'busy', `${file.name} を読んでいます…`);
     try {
       if (kind === 'tpl') await loadTpl(file, x);
@@ -1523,9 +1540,24 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     $('file-' + k).addEventListener('change', e => { addFiles([...e.target.files], k); e.target.value = ''; });
   }
   const drop = $('drop');
-  for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); });
-  for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) drop.classList.remove('over'); });
-  document.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+  const rowOf = e => e.target && e.target.closest ? e.target.closest('.slots li[data-kind]') : null;
+  const clearRows = () => document.querySelectorAll('.slots li.over').forEach(li => li.classList.remove('over'));
+  for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, e => {
+    e.preventDefault();
+    const li = rowOf(e);
+    drop.classList.toggle('over', !li);
+    clearRows(); if (li) li.classList.add('over');
+  });
+  for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, e => {
+    e.preventDefault();
+    if (ev === 'drop' || !e.relatedTarget) { drop.classList.remove('over'); clearRows(); }
+  });
+  // 行の上に落としたら、その行のファイルとして入れる
+  document.addEventListener('drop', e => {
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    const li = rowOf(e);
+    addFiles([...e.dataTransfer.files], li ? li.dataset.kind : undefined);
+  });
   $('make').addEventListener('click', make);
   restoreTpl();
 

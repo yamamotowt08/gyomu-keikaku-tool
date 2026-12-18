@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>業務計画書づくり</title>
+<meta name="description" content="特記仕様書と連絡先の Excel を入れると、業務計画書のひな形（Word）の ○○ を埋めます。">
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --text: #1f2933; --sub: #52606d; --line: #d9e2ec;
+    --accent: #1f4e79; --accent-2: #2e75b6; --soft: #eef3f9; --input: #ffffff; --ng: #b42318; --ok: #1e7b34;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --card: #1b2129; --text: #e6eaef; --sub: #a6b0bb; --line: #2c3540;
+      --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --input: #12161c; --ng: #ff8a80; --ok: #7ccf8e;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161c; --card: #1b2129; --text: #e6eaef; --sub: #a6b0bb; --line: #2c3540;
+    --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --input: #12161c; --ng: #ff8a80; --ok: #7ccf8e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.7;
+         font-family: "游ゴシック", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 28px 16px 56px; }
+  h1 { margin: 0; font-size: 1.7rem; color: var(--accent); }
+  .lead { margin: 4px 0 20px; color: var(--sub); }
+  .example { background: var(--soft); border-radius: 10px; padding: 10px 14px; margin: 0 0 20px; font-size: .95rem; }
+  .ex-arrow { color: var(--accent-2); font-weight: bold; margin: 0 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 20px; }
+  .card h2 { margin: 0 0 10px; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .card h3 { margin: 18px 0 2px; font-size: 1rem; }
+  .num { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-2); color: #fff;
+         align-items: center; justify-content: center; font-size: .9rem; flex: none; }
+  .hint { color: var(--sub); font-size: .9rem; margin: 0 0 10px; }
+  .empty { color: var(--sub); text-align: center; padding: 10px 0; margin: 0; }
+  textarea, input[type=text], input[type=number], select { font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--line);
+           border-radius: 8px; padding: 6px 10px; width: 100%; min-width: 0; }
+  textarea { resize: vertical; line-height: 1.6; }
+  button { font: inherit; font-weight: bold; border-radius: 8px; padding: 7px 14px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+  button.link { border: none; background: none; color: var(--accent-2); font-weight: normal; text-decoration: underline; padding: 4px; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-2) 55%, transparent); outline-offset: 1px; }
+  .row-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .status { margin: 8px 0 0; font-size: .92rem; color: var(--sub); min-height: 1.2em; white-space: pre-line; }
+  .status.ng { color: var(--ng); }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 18px 12px; text-align: center; color: var(--sub); }
+  .drop.over { border-color: var(--accent-2); background: var(--soft); }
+  .slots { list-style: none; padding: 0; margin: 12px 0 0; }
+  .slots li { display: grid; grid-template-columns: 1.4em 13em minmax(0, 1fr) auto; gap: 4px 8px; align-items: center;
+              padding: 6px 0; border-top: 1px dashed var(--line); }
+  .slots small { color: var(--sub); font-weight: normal; }
+  .mark { text-align: center; font-weight: bold; }
+  .mark::before { content: "・"; color: var(--sub); }
+  .mark.ok::before { content: "✓"; color: var(--ok); }
+  .mark.ng::before { content: "！"; color: var(--ng); }
+  .mark.busy::before { content: "…"; color: var(--accent-2); }
+  .fname { color: var(--sub); font-size: .9rem; overflow-wrap: anywhere; }
+  .fname.ng { color: var(--ng); }
+  .form { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+  .form > label { font-weight: bold; font-size: .92rem; padding-top: 7px; }
+  .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .inline input { flex: 1 1 10em; width: auto; }
+  .inline input[type=number] { flex: 0 0 5em; }
+  .kasen { display: grid; grid-template-columns: auto minmax(0, .6fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: center; font-size: .9rem; }
+  .people { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .people th { text-align: left; color: var(--sub); font-size: .82rem; font-weight: bold; padding: 4px 6px; }
+  .people td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: middle; }
+  .people td.q { color: var(--sub); font-size: .85rem; }
+  .people select { width: 9.5em; padding: 4px 6px; }
+  footer { margin-top: 8px; color: var(--sub); font-size: .85rem; }
+  @media (max-width: 640px) {
+    h1 { font-size: 1.4rem; }
+    .slots li { grid-template-columns: 1.4em minmax(0, 1fr) auto; }
+    .slots li > button { grid-column: 3; grid-row: 1; white-space: nowrap; }
+    .slots .fname { grid-column: 2 / -1; grid-row: 2; }
+    .form { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .form > label { padding-top: 8px; }
+    .kasen { grid-template-columns: auto minmax(0, 1fr); }
+    .people th:nth-child(2), .people td:nth-child(2) { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>業務計画書づくり</h1>
+  <p class="lead">特記仕様書と連絡先の Excel を入れると、<b>業務計画書のひな形（Word）</b>の「○○」を埋めます。</p>
+  <div class="example">
+    <b>たとえば</b>　業務計画書のひな形（Word）・特記仕様書（PDF）・連絡先（Excel）・位置図（PDF）を入れる
+    <span class="ex-arrow">→</span> 業務名・目的・業務内容の表・場所・履行期間・貸与資料・技術者の表・連絡体制の名前などが入った業務計画書（Word）ができます。
+  </div>
+
+  <section class="card">
+    <h2><span class="num">1</span>ファイルを入れる</h2>
+    <div class="drop" id="drop">ここにファイルをまとめてドラッグ　または　<button type="button" id="pickAll">ファイルを選ぶ</button></div>
+    <ul class="slots">
+      <li><span class="mark" id="m-tpl"></span><b>業務計画書のひな形</b><span class="fname" id="n-tpl">Word（.docx）</span><button type="button" class="link" data-pick="tpl">選ぶ</button></li>
+      <li><span class="mark" id="m-spec"></span><b>特記仕様書</b><span class="fname" id="n-spec">PDF・Word</span><button type="button" class="link" data-pick="spec">選ぶ</button></li>
+      <li><span class="mark" id="m-addr"></span><b>連絡先</b><span class="fname" id="n-addr">Excel（会社の住所と技術者の一覧）</span><button type="button" class="link" data-pick="addr">選ぶ</button></li>
+      <li><span class="mark" id="m-map"></span><b>位置図 <small>なくても OK</small></b><span class="fname" id="n-map">PDF・画像</span><button type="button" class="link" data-pick="map">選ぶ</button></li>
+    </ul>
+    <p class="status" id="status" aria-live="polite"></p>
+    <input type="file" id="fileAll" multiple hidden>
+    <input type="file" id="file-tpl" hidden accept=".docx,.doc,.dotx">
+    <input type="file" id="file-spec" hidden accept=".pdf,.docx,.doc,.rtf,.txt,.xdw,.xbd">
+    <input type="file" id="file-addr" hidden accept=".xlsx,.xlsm,.xls,.csv">
+    <input type="file" id="file-map" hidden accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp,.xdw,.xbd">
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>中身を確かめる</h2>
+    <p class="empty" id="formEmpty">1 でファイルを入れると、読み取った中身がここに出ます。</p>
+    <div id="form" hidden>
+      <p class="hint">特記仕様書と連絡先から読み取った所です。ちがう所や足りない所は、ここで直してください。</p>
+      <div class="form">
+        <label for="f-gyomu">業務名</label><input type="text" id="f-gyomu">
+        <label for="f-mokuteki">業務の目的</label><textarea id="f-mokuteki" rows="3"></textarea>
+        <label for="f-naiyo">業務の内容</label><textarea id="f-naiyo" rows="7" placeholder="1 行に 1 つ（例：現地踏査）"></textarea>
+        <label for="f-basho">業務の場所</label><input type="text" id="f-basho">
+        <label for="f-kasen">河川</label>
+        <div class="kasen">
+          <span>級</span><input type="text" id="f-kyu" placeholder="二級">
+          <span>水系</span><input type="text" id="f-suikei">
+          <span>河川名</span><input type="text" id="f-kasen">
+          <span>市町村</span><input type="text" id="f-shi">
+        </div>
+        <label for="f-hatchu">発注者</label><input type="text" id="f-hatchu">
+        <label for="f-from">履行期間</label>
+        <div class="inline"><input type="text" id="f-from" placeholder="契約の日"><span>から</span><input type="text" id="f-to" placeholder="令和9年2月26日"><span>まで</span></div>
+        <label for="f-chukan">打合せ</label>
+        <div class="inline"><span>中間</span><input type="number" id="f-chukan" min="0" max="20"><span>回（ほかに、業務の始めと納品のときに 1 回ずつ）</span></div>
+        <label for="f-taiyo">貸与資料</label><textarea id="f-taiyo" rows="4" placeholder="1 行に 1 つ"></textarea>
+        <label for="f-nengetsu">表紙の年月</label><input type="text" id="f-nengetsu" placeholder="令和8年12月">
+      </div>
+      <h3>技術者</h3>
+      <p class="hint" id="peopleHint">連絡先の Excel を入れると、ここに技術者が出ます。だれを何にするか選んでください。</p>
+      <table class="people" id="people" hidden>
+        <thead><tr><th>名前</th><th>資格</th><th>この業務で</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">3</span>業務計画書を作る</h2>
+    <p class="empty" id="makeEmpty">業務計画書のひな形（Word）を入れると、作れます。</p>
+    <div class="row-btns" id="makeBtns" hidden>
+      <button type="button" class="primary" id="make">業務計画書（Word）を作る</button>
+    </div>
+    <p class="status" id="result" aria-live="polite"></p>
+  </section>
+
+  <footer>
+    v<span id="ver">1.0.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+  </footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script id="pdfWorkerSrc" type="text/plain" data-src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script id="cmapData" type="application/json" data-src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/">{}</script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nk = s => String(s || '').normalize('NFKC');
+  const key = s => nk(s).replace(/[\s　]+/g, '');
+  const lines = s => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const extOf = name => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
+
+  // ---------- 状態 ----------
+  const state = {
+    tpl: null,      // { name, buf }
+    spec: null,     // 読み取った特記仕様書（parseSpec の結果）
+    addr: null,     // { co, people }
+    map: null,      // { name, bytes, ext, w, h }
+  };
+  const ROLE = { none: '―', mgr: '管理技術者', chk: '照査技術者', tan: '担当技術者', sales: '営業担当' };
+  let roles = [];   // people と同じ順の役割
+
+  function setSlot(kind, mark, text, ng) {
+    $('m-' + kind).className = 'mark' + (mark ? ' ' + mark : '');
+    $('n-' + kind).textContent = text;
+    $('n-' + kind).classList.toggle('ng', !!ng);
+  }
+  const setStatus = (s, ng) => { $('status').textContent = s; $('status').classList.toggle('ng', !!ng); };
+  const setResult = (s, ng) => { $('result').textContent = s; $('result').classList.toggle('ng', !!ng); };
+
+  // ---------- 和暦 ----------
+  function parseDate(s) {
+    const t = nk(s).replace(/\s/g, '');
+    let m = /(令和|平成)(元|\d+)年(\d+)月(?:(\d+)日)?/.exec(t);
+    if (m) return { y: (m[1] === '令和' ? 2018 : 1988) + (m[2] === '元' ? 1 : +m[2]), m: +m[3], d: m[4] ? +m[4] : 0 };
+    m = /(\d{4})[年/.-](\d{1,2})(?:[月/.-](\d{1,2}))?/.exec(t);
+    if (m) return { y: +m[1], m: +m[2], d: m[3] ? +m[3] : 0 };
+    return null;
+  }
+  const wareki = (y, m) => y >= 2019 ? `令和${y - 2018}年${m}月` : `平成${y - 1988}年${m}月`;
+
+  // =====================================================================
+  //  PDF（pdf.js）
+  // =====================================================================
+  let pdfReady = false;
+  class CMapReader {
+    async fetch({ name }) {
+      const el = $('cmapData');
+      let data = {};
+      try { data = JSON.parse(el.textContent || '{}'); } catch (e) { }
+      if (data[name]) {
+        const bin = atob(data[name]); const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return { cMapData: u8, compressionType: 1 };
+      }
+      const res = await fetch(el.dataset.src + name + '.bcmap');
+      if (!res.ok) throw new Error('CMap ' + name);
+      return { cMapData: new Uint8Array(await res.arrayBuffer()), compressionType: 1 };
+    }
+  }
+  async function openPdf(buf) {
+    if (!pdfReady) {
+      const ws = $('pdfWorkerSrc');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = ws.textContent.trim()
+        ? URL.createObjectURL(new Blob([ws.textContent], { type: 'text/javascript' })) : ws.dataset.src;
+      pdfReady = true;
+    }
+    try {
+      return await pdfjsLib.getDocument({ data: new Uint8Array(buf), CMapReaderFactory: CMapReader, useWorkerFetch: false, isEvalSupported: false }).promise;
+    } catch (e) {
+      if (e && e.name === 'PasswordException') throw new Error('パスワード付きの PDF は読めません');
+      throw e;
+    }
+  }
+  // ページの文字を、上から下・左から右の「行」に並べ直す（PDF の中の順番はばらばらのことがある）
+  function pageLines(items) {
+    const its = items.filter(t => typeof t.str === 'string' && t.str.trim())
+      .map(t => ({ s: t.str, x: t.transform[4], y: t.transform[5], w: t.width || 0, h: Math.abs(t.transform[3]) || t.height || 10 }));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    const rows = [];
+    for (const it of its) {
+      const r = rows.find(r => Math.abs(r.y - it.y) < Math.max(2, it.h * 0.4));
+      if (r) r.items.push(it); else rows.push({ y: it.y, items: [it] });
+    }
+    rows.sort((a, b) => b.y - a.y);
+    return rows.map(r => {
+      r.items.sort((a, b) => a.x - b.x);
+      let text = '', end = null;
+      for (const it of r.items) {
+        if (end !== null && it.x - end > it.h * 0.6) text += ' ';
+        text += it.s; end = it.x + it.w;
+      }
+      const h = Math.max(...r.items.map(i => i.h));
+      text = tidySpaces(text.replace(/\s+/g, ' ').trim());
+      const x = r.items[0].x;
+      // 行の右の端（字の数からも見積もる。字の間をあけて両端をそろえた行は、幅が短く出ることがある）
+      const units = [...text].reduce((a, c) => a + (/[\x00-\x7F｡-ﾟ]/.test(c) ? 0.5 : 1), 0);
+      return { text, x, x1: Math.max(end, x + units * h), h };
+    });
+  }
+  // 「精 度 の高 い 地 形」のように、両端をそろえるために字の間に入った空白を取る
+  // （「令和7年度 河川改修工事」のような、ことばの間の空白は残す）
+  function tidySpaces(t, min = 4) {
+    const n = (t.match(/[^\x00-\x7F] (?=[^\x00-\x7F])/g) || []).length;
+    if (n < min) return t;
+    const segs = t.split(' ');
+    const avg = segs.reduce((a, s) => a + [...s].length, 0) / segs.length;
+    return avg <= 3.5 ? t.replace(/([^\x00-\x7F]) (?=[^\x00-\x7F])/g, '$1') : t;
+  }
+  async function pdfSpecLines(buf) {
+    const doc = await openPdf(buf);
+    const out = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const p = await doc.getPage(i);
+      const tc = await p.getTextContent();
+      out.push(...pageLines(tc.items).filter(l => !/^[-－‐ー\s]*[0-9０-９]+[-－‐ー\s]*$/.test(l.text) && !/^[0-9０-９]+\s*[/／]\s*[0-9０-９]+$/.test(l.text)));
+      p.cleanup();
+    }
+    doc.destroy();
+    if (out.map(l => l.text).join('').length < 30) throw new Error('文字が入っていない PDF でした（スキャンした PDF など）。2 の欄に手で入れてください');
+    // 右の端まで届いている行は、次の行に続く
+    const long = out.filter(l => l.text.length > 10).map(l => l.x1).sort((a, b) => a - b);
+    const right = long.length ? long[Math.floor(long.length * 0.9)] : 0;
+    for (const l of out) l.full = l.x1 > right - l.h * 4;
+    return out;
+  }
+
+  // =====================================================================
+  //  Word（.docx）を読む
+  // =====================================================================
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const XML_NS = 'http://www.w3.org/XML/1998/namespace';
+  const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+  const parseXml = s => new DOMParser().parseFromString(s, 'application/xml');
+  const kids = (el, name) => el ? [...el.childNodes].filter(n => n.nodeType === 1 && n.namespaceURI === W && n.localName === name) : [];
+  const child = (el, name) => kids(el, name)[0] || null;
+  // 段落そのものの文字（中のテキストボックス・代わりの図形・入れ子の段落は除く）
+  function ownTs(p) {
+    const out = [];
+    const walk = n => {
+      for (let c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType !== 1) continue;
+        const ln = c.localName;
+        if (ln === 'Fallback' || ln === 'txbxContent' || ln === 'pPr' || ln === 'rPr' || ln === 'instrText' || ln === 'delText' || (ln === 'p' && c !== p)) continue;
+        if (ln === 't' && c.namespaceURI === W) out.push(c); else walk(c);
+      }
+    };
+    walk(p);
+    return out;
+  }
+  const pText = p => ownTs(p).map(t => t.textContent).join('');
+  async function docxSpecLines(buf) {
+    const zip = await JSZip.loadAsync(buf);
+    const main = zip.file('word/document.xml');
+    if (!main) throw new Error('Word の中身が見つかりません');
+    const doc = parseXml(await main.async('string'));
+    const out = [];
+    for (const p of doc.getElementsByTagNameNS(W, 'p')) {
+      let n = p.parentNode, skip = false;
+      for (; n; n = n.parentNode) if (n.localName === 'Fallback') { skip = true; break; }
+      if (skip) continue;
+      const t = pText(p).replace(/\s+/g, ' ').trim();
+      if (t) out.push({ text: t, para: true });
+    }
+    return out;
+  }
+
+  // 文字だけの行（.txt・DocuWorks の文字）：長い行は次の行に続く。「。」で終わる行は段落の終わり
+  function textLines(raw) {
+    const ls = raw.map(t => tidySpaces(t.replace(/\s+/g, ' ').trim(), 2)).filter(Boolean);
+    const lens = ls.map(t => [...t].length).filter(n => n > 10).sort((a, b) => a - b);
+    const typ = lens.length ? lens[Math.floor(lens.length * 0.9)] : 0;
+    return ls.map(t => ({ text: t, full: [...t].length >= typ * 0.8 && !/。$/.test(t) }));
+  }
+
+  // =====================================================================
+  //  特記仕様書を読み取る
+  // =====================================================================
+  const MARKS = [
+    ['paren', /^[（(]\s*[0-9０-９]{1,2}\s*[)）]\s*/],
+    ['num', /^[0-9０-９]{1,2}\s*[)）]\s*/],
+    ['circle', /^[①-⑳]\s*/],
+    ['kana', /^[イロハニホヘトチリヌルヲ二ア-ケ]\s+/],
+    ['alpha', /^[a-zａ-ｚ]\s*[)）.．]\s*/],
+    ['dot', /^[・･]\s*/],
+  ];
+  const isH1 = t => /^[0-9０-９]{1,2}\s*[．.]\s*[^0-9０-９\s]/.test(t) || /^第\s*[0-9０-９一二三四五六七八九十]+\s*[条章]/.test(t);
+  const markOf = t => { for (const [k, re] of MARKS) if (re.test(t)) return k; return ''; };
+  const ascii = c => /[A-Za-z0-9]/.test(c || '');
+  const joinText = (a, b) => a + (ascii(a.slice(-1)) && ascii(b[0]) ? ' ' : '') + b;
+
+  // 行をつないで段落にする
+  function toParas(ls) {
+    const out = [];
+    let cur = null, prev = null;
+    for (const l of ls) {
+      const t = l.text.trim();
+      if (!t) { cur = null; prev = null; continue; }
+      const indented = prev && /。$/.test(prev.text) && l.x !== undefined && l.x > prev.x + l.h * 0.6;
+      if (!cur || l.para || cur.end || isH1(t) || markOf(t) || indented) { cur = { text: t }; out.push(cur); }
+      else cur.text = joinText(cur.text, t);
+      cur.end = l.para || (l.full === false);
+      prev = l;
+    }
+    return out.map(p => p.text.replace(/\s+/g, ' ').replace(/｢/g, '「').replace(/｣/g, '」'));
+  }
+
+  function parseSpec(ls) {
+    const paras = toParas(ls);
+    const S = { title: '', sections: [], pre: [] };
+    let sec = null;
+    for (const t of paras) {
+      if (isH1(t)) {
+        const title = t.replace(/^[0-9０-９]{1,2}\s*[．.]\s*|^第\s*[0-9０-９一二三四五六七八九十]+\s*[条章]\s*/, '').trim();
+        sec = { title, key: key(title), paras: [] }; S.sections.push(sec);
+      } else if (sec) sec.paras.push(t);
+      else S.pre.push(t);
+    }
+    const all = paras.join('\n');
+    const find = re => S.sections.find(s => re.test(s.key));
+    const lab = (name) => new RegExp(name.split('').join('\\s*') + '\\s*[:：]\\s*(.+)');
+    const v = { gyomu: '', mokuteki: '', basho: '', kyu: '', suikei: '', kasen: '', shi: '', hatchu: '', pref: '',
+                from: '', to: '', chukan: '', taiyo: [], items: [], stds: [], seika: null, rawTitle: S.pre[0] || '' };
+
+    // 業務名
+    for (const t of all.split('\n')) {
+      const m = /業\s*務\s*名\s*称?\s*[:：]\s*(.+)/.exec(t);
+      if (m) { v.gyomu = m[1].trim(); break; }
+    }
+    if (!v.gyomu) {
+      const gaiyo = find(/業務概要|業務の概要|概要/);
+      if (gaiyo) {
+        const i = gaiyo.paras.findIndex(t => /業務名称|業務名$/.test(key(t)));
+        if (i >= 0 && gaiyo.paras[i + 1] && !markOf(gaiyo.paras[i + 1])) v.gyomu = gaiyo.paras[i + 1];
+      }
+    }
+    if (!v.gyomu) { const m = /この仕様書は、?(.+?)[（(]以下/.exec(all.replace(/\n/g, '')); if (m) v.gyomu = m[1].trim(); }
+    if (!v.gyomu && S.pre[0]) v.gyomu = S.pre[0].replace(/\s*特記仕様書.*$/, '').trim();
+
+    // 目的
+    const mok = find(/目的/);
+    if (mok) v.mokuteki = mok.paras.filter(t => !markOf(t)).join('\n');
+
+    // 河川・場所・期間
+    for (const t of all.split('\n')) {
+      const u = t.replace(markOf(t) ? MARKS.find(([k]) => k === markOf(t))[1] : /^/, '');
+      let m;
+      if (!v.kasen && (m = lab('河川名').exec(u))) {
+        let r = m[1].trim();
+        const g = /^(一級|二級|準用|普通)\s*河川\s*/.exec(r);
+        if (g) { v.kyu = g[1]; r = r.slice(g[0].length); }
+        v.kasen = r.split(/[\s、，,]/)[0];
+      }
+      if (!v.basho && (m = /(?:業\s*務\s*箇\s*所|業\s*務\s*場\s*所|履\s*行\s*場\s*所|業務位置|位\s*置)\s*[:：]\s*(.+)/.exec(u))) v.basho = m[1].trim();
+      if (!v.to && (m = /(?:業\s*務\s*期\s*間|履\s*行\s*期\s*間|委\s*託\s*期\s*間|工\s*期)\s*[:：]?\s*(.+?)(?:から|より|～|〜|-)\s*(.+?)(?:まで|$)/.exec(u))) {
+        v.from = /契約/.test(m[1]) ? '契約の日' : m[1].replace(/^自\s*[:：]?/, '').trim();
+        v.to = m[2].replace(/^至\s*[:：]?/, '').trim();
+      }
+    }
+    // 対象区間（「No.5～No.18」など）
+    const ku = all.split('\n');
+    for (let i = 0; i < ku.length; i++) {
+      const m = /対\s*象\s*区\s*間\s*[:：]\s*(.*)/.exec(ku[i]);
+      if (!m) continue;
+      let r = m[1].replace(/詳細は、?[^、。]*参照。?/, '').trim();
+      if (!/No|ＮＯ|ｎｏ|測点|km|ｋｍ|[～〜]/i.test(r) && ku[i + 1] && /No|ＮＯ|測点|km|ｋｍ|[～〜]/i.test(ku[i + 1]) && !markOf(ku[i + 1])) r = ku[i + 1].trim();
+      if (r) v.basho = v.basho ? `${v.basho}（${r}）` : r;
+      break;
+    }
+    const sm = /([^\s、。「」『』（）()・:：\d０-９]{1,12}?水系)/.exec(all);
+    if (sm) v.suikei = sm[1].replace(/^.*?(?:の|、|二級河川|一級河川)/, '');
+    if (v.basho) { const m = /^(.+?郡.+?[町村]|.+?[市区町村])/.exec(v.basho); if (m) v.shi = m[1]; }
+
+    // 発注者（○○県 ○○局・○○事務所、○○地方整備局 ○○事務所）
+    const flat = all.replace(/\n/g, ' ');
+    let hm = /([^\s、。「」（）()・：:\d０-９]{1,4}[都道府県])\s*([^\s、。「」（）()・：:]{0,10}?(?:局|土木部|土木事務所|建設事務所|事務所|県土整備部|建設部))/.exec(flat);
+    if (hm) { v.hatchu = hm[1] + hm[2]; v.pref = hm[1]; }
+    else if ((hm = /([^\s、。「」（）()]{1,8}地方整備局)\s*([^\s、。「」（）()]{1,12}事務所)?/.exec(flat))) v.hatchu = hm[1] + (hm[2] ? ' ' + hm[2] : '');
+    else if ((hm = /([^\s、。「」（）()・：:\d０-９]{1,4}[都道府県])/.exec(flat))) v.pref = hm[1];
+
+    // 打合せ（中間 ○回）
+    const cm = /中間[^。、]{0,12}?[（(]?\s*([0-9０-９]+)\s*回/.exec(flat);
+    if (cm) v.chukan = String(+nk(cm[1]));
+    else if (/中間/.test(flat) && /打合/.test(flat)) v.chukan = '1';
+
+    // 業務内容
+    const nai = find(/^業務内容$|業務の内容|^設計内容|^業務項目|^作業内容/) || find(/業務内容/);
+    if (nai) {
+      let re = /^[（(]\s*([0-9０-９]{1,2})\s*[)）]\s*(.*)$/;
+      if (!nai.paras.some(t => re.test(t))) re = /^([0-9０-９]{1,2})\s*[)）]\s*(.*)$/;
+      let it = null;
+      for (const t of nai.paras) {
+        const m = re.exec(t);
+        // 「（３）の検討を踏まえ…」のような、文の中の番号は項目にしない（番号は 1 から順に並ぶ）
+        if (m && +nk(m[1]) === v.items.length + 1 && !/^[のでをにはがと－\-‐]/.test(m[2].trim())) {
+          let title = m[2].trim().replace(/([^\x00-\x7F]) +(?=[^\x00-\x7F])/g, '$1'), first = '';
+          if (title.length > 20 && /。/.test(title)) { const s = /^(\S+)[\s　]+(.+)$/.exec(title); if (s) { title = s[1]; first = s[2]; } }
+          it = { no: `（${String(+nk(m[1])).replace(/\d/g, d => String.fromCharCode(d.charCodeAt(0) + 0xFEE0))}）`, title, body: first ? [first] : [] };
+          v.items.push(it);
+        } else if (it) it.body.push(t);
+      }
+      // 成果品（・A4縦版　1冊 など）
+      for (const x of v.items) for (const t of x.body) {
+        const m = /^[・･]\s*(.+?)\s*([0-9０-９]+\s*[冊部])$/.exec(t);
+        if (m && /報告書|成果/.test(x.title)) { v.seika = { what: m[1].trim(), n: m[2].replace(/\s/g, '') }; }
+      }
+    }
+
+    // 貸与資料
+    const tai = find(/貸与/);
+    if (tai) {
+      let group = false;
+      const raw = [];   // { text, group }
+      tai.paras.forEach((t, i) => {
+        const mk = markOf(t);
+        if (!mk) {
+          // 前の「・」の続きの行（PDF で 2 行になったもの）
+          const last = raw[raw.length - 1];
+          if (last && last.open && !/。$/.test(t)) last.text = joinText(last.text, t);
+          return;
+        }
+        const body = t.replace(MARKS.find(([k]) => k === mk)[1], '').trim();
+        if (/^その他/.test(key(body))) { group = false; if (raw.length) raw[raw.length - 1].open = false; return; }
+        if (mk === 'dot') { raw.push({ text: body, group, open: true }); return; }
+        if (raw.length) raw[raw.length - 1].open = false;
+        const next = tai.paras[i + 1];
+        if (next && markOf(next) === 'dot') { group = true; return; }
+        group = false;
+        raw.push({ text: body.replace(/。$/, ''), group: false, open: false });
+      });
+      v.taiyo = raw.map(r => r.text + (r.group && /業務(委託)?$/.test(r.text) ? '　報告書' : ''));
+    }
+
+    // 使う基準（適用仕様書・積算基準）
+    const parseStd = s => {
+      s = s.replace(/^[^：:「｢]{1,8}[：:]/, '').trim().replace(/^[「｢]|[」｣]$/g, '').replace(/[」｣]によるもの.*$/, '');
+      const m = /^(.+?)[（(](.+?)[)）]\s*(.*?)[」｣]?(?:による.*)?$/.exec(s);
+      if (!m) return null;
+      const DATE = /(令和|平成)\s*[0-9０-９元]+\s*年\s*[0-9０-９]+\s*月(\s*[0-9０-９]+\s*日)?\s*(設定|改定|制定|版)?/;
+      const d = DATE.exec(m[2]);
+      const date = d ? d[0].replace(/\s*[0-9０-９]+\s*日.*$/, '').replace(/\s/g, '') : '';
+      const pub = (m[3] || m[2].replace(DATE, '')).replace(/^[\s　、]+|[\s　]+$/g, '');
+      return { name: m[1].trim(), pub, date };
+    };
+    const app = find(/適用仕様書|適用する仕様書|準拠|適用基準/);
+    if (app) { const m = /[「｢](.+?)[」｣]/.exec(app.paras.join('')); if (m) { const s = parseStd(m[1]); if (s) { s.common = true; v.stds.push(s); } } }
+    // 「適用歩掛：…」「適用単価：…」が 1 つの段落につながっていても分ける
+    for (const t of all.split('\n').flatMap(t => t.split(/(?=(?:適用歩掛|適用単価|積算基準|適用基準)\s*[:：])/))) {
+      if (/^(適用歩掛|適用単価|積算基準|適用基準)\s*[:：]/.test(t.trim())) { const s = parseStd(t.trim()); if (s) v.stds.push(s); }
+    }
+    return v;
+  }
+
+  // =====================================================================
+  //  連絡先（Excel）を読む
+  // =====================================================================
+  const EMPTY_VAL = /^(該当なし|未記入|なし|－|-|―|ー)$/;
+  function readAddr(wb) {
+    const co = {}; const people = [];
+    for (const name of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false }).map(r => r.map(c => String(c).trim()));
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const at = re => r.findIndex(c => re.test(key(c)));
+        if (at(/^会社名/) >= 0 && !co.name) {
+          const v = rows[i + 1] || [];
+          const get = re => { const k = at(re); const s = k >= 0 ? v[k] || '' : ''; return EMPTY_VAL.test(s) ? '' : s.trim(); };
+          Object.assign(co, { name: get(/^会社名/), office: get(/事業所|支店名|本社名/), dept: get(/部署|グループ/), zip: get(/郵便/),
+            addr: get(/^住所/), tel: get(/^(電話|TEL)/i), fax: get(/^FAX/i) });
+        }
+        if (at(/^氏名$|^名前$/) >= 0) {
+          const col = { name: at(/^氏名$|^名前$/), dept: at(/^所属/), post: at(/^役職/), tel: at(/^(電話|TEL)/i), mail: at(/メール|e-?mail/i) };
+          const qs = r.map((c, k) => /^資格/.test(key(c)) ? k : -1).filter(k => k >= 0);
+          for (let j = i + 1; j < rows.length; j++) {
+            const p = rows[j];
+            if (p.some(c => /^氏名$|^会社名$/.test(key(c)))) break;
+            const nm = p[col.name] || '';
+            if (!nm || EMPTY_VAL.test(nm) || /^■/.test(nm)) continue;
+            const g = k => { const s = k >= 0 ? p[k] || '' : ''; return EMPTY_VAL.test(s) ? '' : s.trim(); };
+            people.push({ name: nm.trim(), dept: g(col.dept), post: g(col.post), tel: g(col.tel), mail: g(col.mail), quals: qs.map(g).filter(Boolean) });
+          }
+        }
+      }
+    }
+    if (!co.name && !people.length) throw new Error('会社名や氏名の見出しが見つかりません');
+    return { co, people };
+  }
+  const isPE = q => /技術士/.test(q) && !/技術士補/.test(q);
+  const qualifies = p => p.quals.some(q => isPE(q) || /RCCM/i.test(q) && /河川/.test(q));
+  function guessRoles(people) {
+    const r = people.map(() => 'none');
+    const sales = people.findIndex(p => /営業/.test(p.dept + p.post));
+    if (sales >= 0) r[sales] = 'sales';
+    const ok = people.map((p, i) => i).filter(i => r[i] === 'none' && qualifies(people[i]));
+    if (ok[0] !== undefined) r[ok[0]] = 'mgr';
+    if (ok[1] !== undefined) r[ok[1]] = 'chk';
+    let n = 0;
+    people.forEach((p, i) => { if (r[i] === 'none' && n < 3) { r[i] = 'tan'; n++; } });
+    return r;
+  }
+
+  // =====================================================================
+  //  位置図（PDF・画像）
+  // =====================================================================
+  async function mapFromPdf(buf, name) {
+    const doc = await openPdf(buf);
+    const page = await doc.getPage(1);
+    const vp0 = page.getViewport({ scale: 1 });
+    const scale = Math.min(4, 2400 / Math.max(vp0.width, vp0.height));
+    const vp = page.getViewport({ scale });
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    doc.destroy();
+    return canvasToImage(trim(cv), name);
+  }
+  // まわりの白い余白を切る
+  function trim(cv) {
+    const { width: w, height: h } = cv;
+    const d = cv.getContext('2d').getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const i = (y * w + x) * 4;
+      if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return cv;
+    const pad = 12;
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+    const out = document.createElement('canvas');
+    out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+  async function canvasToImage(cv, name) {
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
+    return { name, bytes: new Uint8Array(await blob.arrayBuffer()), ext: 'jpeg', w: cv.width, h: cv.height };
+  }
+  async function mapFromImage(file) {
+    const bmp = await createImageBitmap(file);
+    const ext = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg' }[extOf(file.name)];
+    if (ext) return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), ext, w: bmp.width, h: bmp.height };
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width; cv.height = bmp.height;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0);
+    return canvasToImage(cv, file.name);
+  }
+
+  // =====================================================================
+  //  アプリ版（EXE）：パソコンの Word・DocuWorks で開く
+  // =====================================================================
+  const APP = window.chrome && window.chrome.webview;
+  const waiting = new Map();
+  if (APP) {
+    APP.addEventListener('message', e => {
+      const m = e.data;
+      if (!m || m.type !== 'readDone' || !waiting.has(m.id)) return;
+      const w = waiting.get(m.id); waiting.delete(m.id);
+      if (m.error) w.reject(new Error(m.error)); else w.resolve(m);
+    });
+  }
+  // kind：WordPdf（PDF にする）・WordDocx（.docx にする）・DocuWorksText（ページの文字）・DocuWorksPdf（1 ページ目を PDF に）
+  async function askApp(kind, file) {
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const m = await new Promise((resolve, reject) => {
+      waiting.set(id, { resolve, reject });
+      APP.postMessageWithAdditionalObjects(JSON.stringify({ type: 'read', id, kind }), [file]);
+    });
+    if (m.pages) return m;
+    const res = await fetch(m.url);
+    if (!res.ok) throw new Error('変換したファイルを読めませんでした');
+    return { buf: await res.arrayBuffer() };
+  }
+  const NEED_APP = 'アプリ版（EXE）なら、このまま読めます。ブラウザ版では';
+
+  // =====================================================================
+  //  ファイルを受け取る
+  // =====================================================================
+  const TPL_KEY = 'gyomu-keikaku-tpl-v1';
+  function toB64(buf) { const u8 = new Uint8Array(buf); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function fromB64(b64) { const b = atob(b64); const u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); return u8.buffer; }
+
+  // どの欄のファイルかを、名前と中身から決める
+  async function guessKind(file) {
+    const n = file.name, x = extOf(n);
+    if (/^(xlsx|xlsm|xls|csv)$/.test(x)) return 'addr';
+    if (/^(png|jpe?g|gif|bmp)$/.test(x)) return 'map';
+    if (/位置図|地図|案内図|位置|map/i.test(n)) return 'map';
+    if (/特記|仕様書/.test(n)) return 'spec';
+    if (/計画書|ひな形|雛形|様式|テンプレ/.test(n)) return 'tpl';
+    if (x === 'docx' || x === 'dotx') {
+      try {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        const xml = await zip.file('word/document.xml').async('string');
+        return /業\s*務\s*計\s*画\s*書/.test(xml.replace(/<[^>]+>/g, '').slice(0, 4000)) ? 'tpl' : 'spec';
+      } catch (e) { return 'spec'; }
+    }
+    if (x === 'doc') return 'spec';
+    if (x === 'pdf') {
+      try {
+        const doc = await openPdf(await file.arrayBuffer());
+        const p = await doc.getPage(1);
+        const t = (await p.getTextContent()).items.map(i => i.str || '').join('');
+        doc.destroy();
+        return t.replace(/\s/g, '').length > 200 ? 'spec' : 'map';
+      } catch (e) { return 'spec'; }
+    }
+    return 'spec';
+  }
+
+  let queue = Promise.resolve();
+  function addFiles(files, kind) {
+    for (const f of files) queue = queue.then(() => loadFile(f, kind)).catch(e => console.error(e));
+  }
+  async function loadFile(file, kind) {
+    kind = kind || await guessKind(file);
+    const x = extOf(file.name);
+    setSlot(kind, 'busy', `${file.name} を読んでいます…`);
+    try {
+      if (kind === 'tpl') await loadTpl(file, x);
+      else if (kind === 'spec') await loadSpec(file, x);
+      else if (kind === 'addr') await loadAddr(file);
+      else await loadMap(file, x);
+    } catch (e) {
+      console.error(e);
+      setSlot(kind, 'ng', `${file.name}：${e.message || e}`, true);
+    }
+    refresh();
+  }
+
+  async function loadTpl(file, x) {
+    let buf;
+    if (x === 'doc') {
+      if (!APP) throw new Error(`${NEED_APP}、Word で「.docx」に保存し直してから入れてください`);
+      buf = (await askApp('WordDocx', file)).buf;
+    } else if (x === 'docx' || x === 'dotx') buf = await file.arrayBuffer();
+    else throw new Error('Word（.docx）のひな形を入れてください');
+    const zip = await JSZip.loadAsync(buf);
+    if (!zip.file('word/document.xml')) throw new Error('Word の中身が見つかりません');
+    state.tpl = { name: file.name.replace(/\.(doc|dotx)$/i, '.docx'), buf };
+    try { localStorage.setItem(TPL_KEY, JSON.stringify({ name: state.tpl.name, b64: toB64(buf) })); } catch (e) { }
+    setSlot('tpl', 'ok', `${state.tpl.name}（次からもこのひな形を使います）`);
+  }
+  async function restoreTpl() {
+    try {
+      const s = JSON.parse(localStorage.getItem(TPL_KEY) || 'null');
+      if (s && s.b64) { state.tpl = { name: s.name, buf: fromB64(s.b64) }; setSlot('tpl', 'ok', `${s.name}（前に入れたひな形）`); }
+    } catch (e) { }
+    refresh();
+  }
+
+  async function loadSpec(file, x) {
+    let ls;
+    if (x === 'pdf') ls = await pdfSpecLines(await file.arrayBuffer());
+    else if (x === 'docx') ls = await docxSpecLines(await file.arrayBuffer());
+    else if (x === 'txt') ls = textLines((await file.text()).split(/\r?\n/));
+    else if (x === 'doc' || x === 'rtf') {
+      if (!APP) throw new Error(`${NEED_APP}、Word で PDF か .docx に保存してから入れてください`);
+      ls = await pdfSpecLines((await askApp('WordPdf', file)).buf);
+    } else if (x === 'xdw' || x === 'xbd') {
+      if (!APP) throw new Error(`${NEED_APP}、DocuWorks で PDF にしてから入れてください`);
+      const m = await askApp('DocuWorksText', file);
+      ls = textLines(m.pages.join('\n').split(/\r?\n/));
+      if (ls.map(l => l.text).join('').length < 30) throw new Error('文字の情報が入っていない文書でした（スキャンしただけの文書など）');
+    } else throw new Error('PDF か Word の特記仕様書を入れてください');
+    const v = parseSpec(ls);
+    state.spec = v;
+    const got = [v.gyomu && '業務名', v.items.length && `業務内容 ${v.items.length} 項目`, v.to && '履行期間', v.taiyo.length && `貸与資料 ${v.taiyo.length} 件`].filter(Boolean);
+    setSlot('spec', got.length ? 'ok' : 'ng', `${file.name}（${got.length ? got.join('・') + ' を読み取りました' : '中身をうまく読み取れませんでした。2 で入れてください'}）`, !got.length);
+    fillForm(v);
+  }
+
+  async function loadAddr(file) {
+    const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array', cellDates: false });
+    state.addr = readAddr(wb);
+    roles = guessRoles(state.addr.people);
+    setSlot('addr', 'ok', `${file.name}（${state.addr.people.length} 人${state.addr.co.name ? '・' + state.addr.co.name : ''}）`);
+    showPeople();
+  }
+
+  async function loadMap(file, x) {
+    if (x === 'pdf') state.map = await mapFromPdf(await file.arrayBuffer(), file.name);
+    else if (x === 'xdw' || x === 'xbd') {
+      if (!APP) throw new Error(`${NEED_APP}、DocuWorks で PDF にしてから入れてください`);
+      state.map = await mapFromPdf((await askApp('DocuWorksPdf', file)).buf, file.name);
+    } else if (/^(png|jpe?g|gif|bmp)$/.test(x)) state.map = await mapFromImage(file);
+    else throw new Error('PDF か画像の位置図を入れてください');
+    setSlot('map', 'ok', `${file.name}（図－1 に入れます）`);
+  }
+
+  // ---------- 2 の欄 ----------
+  function fillForm(v) {
+    const put = (id, val) => { if (val !== undefined && val !== null && String(val) !== '') $(id).value = val; };
+    put('f-gyomu', v.gyomu); put('f-mokuteki', v.mokuteki);
+    put('f-naiyo', v.items.map(i => i.title).join('\n'));
+    put('f-basho', v.basho); put('f-kyu', v.kyu); put('f-suikei', v.suikei); put('f-kasen', v.kasen); put('f-shi', v.shi);
+    put('f-hatchu', v.hatchu); put('f-from', v.from); put('f-to', v.to); put('f-chukan', v.chukan);
+    put('f-taiyo', v.taiyo.join('\n'));
+  }
+  function showPeople() {
+    const tb = $('people').tBodies[0];
+    tb.innerHTML = '';
+    if (!state.addr || !state.addr.people.length) { $('people').hidden = true; return; }
+    state.addr.people.forEach((p, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><b>${esc(p.name)}</b><br><span class="q">${esc(p.post || '')}</span></td><td class="q">${esc(p.quals.join('、') || '―')}</td>` +
+        `<td><select aria-label="${esc(p.name)}の役割">${Object.entries(ROLE).map(([k, s]) => `<option value="${k}"${roles[i] === k ? ' selected' : ''}>${s}</option>`).join('')}</select></td>`;
+      tr.querySelector('select').addEventListener('change', e => {
+        const val = e.target.value;
+        if (val === 'mgr' || val === 'chk') roles = roles.map((r, k) => (k !== i && r === val) ? 'none' : r);
+        roles[i] = val;
+        showPeople();
+      });
+      tb.appendChild(tr);
+    });
+    $('people').hidden = false;
+    $('peopleHint').textContent = '連絡先の Excel から読み取った人です。管理技術者・照査技術者は、特記仕様書の資格（技術士・RCCM）がある人から選んでいます。ちがっていたら直してください。';
+  }
+  function refresh() {
+    const any = state.tpl || state.spec || state.addr || state.map;
+    $('form').hidden = !any; $('formEmpty').hidden = !!any;
+    if (any && !$('f-nengetsu').value) { const d = new Date(); $('f-nengetsu').value = wareki(d.getFullYear(), d.getMonth() + 1); }
+    $('makeBtns').hidden = !state.tpl; $('makeEmpty').hidden = !!state.tpl;
+  }
+
+  // 2 の欄から、Word に入れる中身をまとめる
+  function current() {
+    const v = {
+      gyomu: $('f-gyomu').value.trim(), mokuteki: $('f-mokuteki').value.trim(), basho: $('f-basho').value.trim(),
+      kyu: $('f-kyu').value.trim(), suikei: $('f-suikei').value.trim(), kasen: $('f-kasen').value.trim(), shi: $('f-shi').value.trim(),
+      hatchu: $('f-hatchu').value.trim(), from: $('f-from').value.trim(), to: $('f-to').value.trim(),
+      chukan: $('f-chukan').value === '' ? null : Math.max(0, Math.min(20, parseInt($('f-chukan').value, 10) || 0)),
+      taiyo: lines($('f-taiyo').value), nengetsu: $('f-nengetsu').value.trim(),
+    };
+    const sp = state.spec || { items: [], stds: [], seika: null, pref: '' };
+    const byTitle = new Map(sp.items.map(i => [key(i.title), i]));
+    v.items = lines($('f-naiyo').value).map((t, k) => byTitle.get(key(t)) || { no: '', title: t, body: [] })
+      .map(i => ({ ...i, title: i.title }));
+    v.stds = sp.stds; v.seika = sp.seika;
+    const pm = /^(.{1,4}?[都道府県])/.exec(v.hatchu);
+    v.pref = pm ? pm[1] : sp.pref || '';
+    const ad = state.addr || { co: {}, people: [] };
+    v.co = ad.co;
+    const pick = r => ad.people.filter((p, i) => roles[i] === r);
+    v.mgr = pick('mgr')[0] || null; v.chk = pick('chk')[0] || null; v.tan = pick('tan'); v.sales = pick('sales')[0] || null;
+    v.gm = ad.people.find(p => /グループマネ[ジー]ャー|ＧＭ|^GM$/.test(p.post)) || null;
+    v.map = state.map;
+    return v;
+  }
+
+  // =====================================================================
+  //  ひな形に入れる
+  // =====================================================================
+  const isMeet = t => /打合せ|打ち合わせ|協議/.test(t) && !/検討|設計/.test(t);
+  const isCheck = t => /^照査$|照査(業務)?$/.test(key(t));
+  const isPlan = t => /計画準備|設計計画|業務計画/.test(t);
+  const isReport = t => /報告書/.test(t);
+
+  function mkT(doc, text) {
+    const t = doc.createElementNS(W, 'w:t');
+    t.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+    t.textContent = text;
+    return t;
+  }
+  function firstRpr(p) {
+    const r = [...p.getElementsByTagNameNS(W, 'r')].find(r => kids(r, 't').length && child(r, 'rPr'));
+    return r ? child(r, 'rPr') : child(child(p, 'pPr'), 'rPr');
+  }
+  // 字の形（w:rPr）を写す。段落記号の形にだけ入る要素（挿入・削除の記録など）は除く
+  function rprClone(doc, rpr) {
+    const c = doc.createElementNS(W, 'w:rPr');
+    if (rpr) for (const k of [...rpr.childNodes]) if (!(k.nodeType === 1 && /^(ins|del|moveFrom|moveTo|rPrChange)$/.test(k.localName))) c.appendChild(k.cloneNode(true));
+    return c;
+  }
+  // 段落の文字を入れかえる（最初の字の形を使う）
+  function setPText(p, text) {
+    const ts = ownTs(p);
+    if (ts.length) {
+      ts.forEach((t, i) => { t.textContent = i ? '' : text; });
+      ts[0].setAttributeNS(XML_NS, 'xml:space', 'preserve');
+      return;
+    }
+    const doc = p.ownerDocument;
+    const r = doc.createElementNS(W, 'w:r');
+    const rpr = firstRpr(p);
+    if (rpr) r.appendChild(rprClone(doc, rpr));
+    r.appendChild(mkT(doc, text));
+    p.appendChild(r);
+  }
+  // 段落の中の一部を入れかえる（字の形が途中で変わっていても）
+  function replaceInP(p, re, repl) {
+    const ts = ownTs(p);
+    if (!ts.length) return 0;
+    let n = 0, from = 0;
+    for (let guard = 0; guard < 40; guard++) {
+      const texts = ts.map(t => t.textContent), full = texts.join('');
+      const rx = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+      rx.lastIndex = from;
+      const m = rx.exec(full);
+      if (!m || !m[0]) break;
+      const rep = typeof repl === 'function' ? repl(...m) : m[0].replace(new RegExp(re.source, re.flags.replace('g', '')), repl);
+      const s = m.index, e = s + m[0].length;
+      let pos = 0, put = false;
+      ts.forEach((t, i) => {
+        const a = pos, b = pos + texts[i].length; pos = b;
+        if (!put && s >= a && (s < b || (s === b && i === ts.length - 1))) {
+          t.textContent = texts[i].slice(0, s - a) + rep + (e <= b ? texts[i].slice(e - a) : '');
+          t.setAttributeNS(XML_NS, 'xml:space', 'preserve'); put = true;
+        } else if (put && a < e) {
+          t.textContent = e < b ? texts[i].slice(e - a) : '';
+        }
+      });
+      from = s + rep.length; n++;
+    }
+    return n;
+  }
+  const isEmptyP = p => p && p.localName === 'p' && !pText(p).trim() && !p.getElementsByTagNameNS(W, 'drawing').length && !p.getElementsByTagNameNS(W, 'pict').length && !hasBreak(p);
+  const hasBreak = p => [...p.getElementsByTagNameNS(W, 'br')].some(b => b.getAttributeNS(W, 'type') === 'page');
+  function styleOf(p) { const s = child(child(p, 'pPr'), 'pStyle'); return s ? s.getAttributeNS(W, 'val') : ''; }
+  function stripClone(el) {
+    for (const b of [...el.getElementsByTagNameNS(W, 'bookmarkStart'), ...el.getElementsByTagNameNS(W, 'bookmarkEnd')]) b.parentNode.removeChild(b);
+    for (const e of [el, ...el.getElementsByTagName('*')]) { e.removeAttributeNS(W14, 'paraId'); e.removeAttributeNS(W14, 'textId'); }
+    return el;
+  }
+  const clone = el => stripClone(el.cloneNode(true));
+  // 消す要素の中のしおり（目次や「表－1」の参照先）を、残る段落へ移す
+  function removeEl(el, keep) {
+    const marks = [...el.getElementsByTagNameNS(W, 'bookmarkStart'), ...el.getElementsByTagNameNS(W, 'bookmarkEnd')];
+    if (marks.length && keep) {
+      const ppr = keep.localName === 'p' ? child(keep, 'pPr') : null;
+      for (const b of marks) keep.insertBefore(b, ppr ? ppr.nextSibling : keep.firstChild);
+    }
+    el.parentNode.removeChild(el);
+  }
+  // 表の欄に、行ごとの段落を入れる
+  function setCellLines(tc, ls) {
+    const doc = tc.ownerDocument;
+    const ps = kids(tc, 'p');
+    const proto = ps.find(p => pText(p).trim()) || ps[0];
+    const news = (ls.length ? ls : ['']).map(t => {
+      const p = doc.createElementNS(W, 'w:p');
+      const ppr = child(proto, 'pPr'); if (ppr) p.appendChild(ppr.cloneNode(true));
+      if (t) {
+        const r = doc.createElementNS(W, 'w:r');
+        const rpr = firstRpr(proto);
+        if (rpr) r.appendChild(rprClone(doc, rpr));
+        r.appendChild(mkT(doc, t)); p.appendChild(r);
+      }
+      return p;
+    });
+    const marks = ps.flatMap(p => [...p.getElementsByTagNameNS(W, 'bookmarkStart'), ...p.getElementsByTagNameNS(W, 'bookmarkEnd')]);
+    for (const p of ps) tc.removeChild(p);
+    for (const p of news) tc.appendChild(p);
+    for (const b of marks) news[0].appendChild(b);
+  }
+  const cells = tr => kids(tr, 'tc');
+  const cellText = tc => kids(tc, 'p').map(pText).join('\n');
+  const rows = tbl => kids(tbl, 'tr');
+  const headIdx = (tbl, re) => cells(rows(tbl)[0]).findIndex(tc => re.test(key(cellText(tc))));
+
+  async function fillTemplate(v) {
+    const zip = await JSZip.loadAsync(state.tpl.buf);
+    const doc = parseXml(await zip.file('word/document.xml').async('string'));
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('ひな形の Word を読めませんでした');
+    const body = doc.getElementsByTagNameNS(W, 'body')[0];
+    const top = () => kids(body, 'p');
+    const tbls = () => kids(body, 'tbl');
+    let filled = 0;
+    const done = () => { filled++; };
+    const name = p => p ? p.name : '';
+    const N = s => String(s || '');
+
+    // 見出しの次の段落
+    const findHead = label => top().find(p => key(pText(p)) === key(label) && (styleOf(p) || child(child(p, 'pPr'), 'numPr')));
+    const nextPs = (h, stop = 6) => {
+      const out = [];
+      for (let n = h && h.nextSibling, i = 0; n && i < stop; n = n.nextSibling) {
+        if (n.nodeType !== 1) continue;
+        if (n.localName !== 'p') break;
+        if (/heading|見出し/i.test(styleOf(n)) || child(child(n, 'pPr'), 'numPr') && !/^[・「（(]/.test(pText(n))) break;
+        out.push(n); i++;
+      }
+      return out;
+    };
+    const hole = s => /[○〇]{2,}/.test(s);
+
+    // ---- 表紙 ----
+    for (const p of top()) {
+      const t = pText(p).trim();
+      if (v.gyomu && /^[○〇]{3,}.*業務$/.test(t)) { setPText(p, v.gyomu); done(); }
+      else if (v.nengetsu && /^令和[○〇]年[○〇]月$/.test(t)) { setPText(p, v.nengetsu); done(); }
+    }
+    // ---- 1. 業務概要 ----
+    const setAfter = (label, text, test = hole, fmt = (old, t) => t) => {
+      if (!text) return;
+      const p = nextPs(findHead(label)).find(p => test(pText(p)));
+      if (!p) return;
+      const ls = String(fmt(pText(p).trim(), text)).split(/\n+/).filter(Boolean);
+      setPText(p, ls[0]);
+      let at = p;
+      for (const t of ls.slice(1)) { const q = clone(p); setPText(q, t); at.parentNode.insertBefore(q, at.nextSibling); at = q; }
+      done();
+    };
+    setAfter('業務名称', v.gyomu, hole, (old, t) => /^「.*」$/.test(old) ? `「${t}」` : t);
+    setAfter('業務目的', v.mokuteki);
+    setAfter('業務対象箇所', v.basho);
+    setAfter('発注者', v.hatchu);
+    if (v.co && v.co.name) setAfter('受注者', [v.co.name, v.co.office].filter(Boolean).join('　'), t => /[○〇]/.test(t) || /株式会社|（株）|有限会社/.test(t));
+    {
+      const ps = nextPs(findHead('履行期間'));
+      const a = ps.find(p => /^自/.test(pText(p).trim())), b = ps.find(p => /^至/.test(pText(p).trim()));
+      if (a && v.from) { setPText(a, `自：${v.from}`); done(); }
+      if (b && v.to) { setPText(b, `至：${v.to}`); done(); }
+    }
+    {
+      const ps = nextPs(findHead('貸与資料'), 12).filter(p => /^・/.test(pText(p).trim()) && hole(pText(p)));
+      if (ps.length && v.taiyo.length) {
+        let at = ps[0];
+        v.taiyo.forEach((t, i) => {
+          const q = i ? clone(ps[0]) : ps[0];
+          setPText(q, '・' + t.replace(/^・/, ''));
+          if (i) { at.parentNode.insertBefore(q, at.nextSibling); at = q; }
+        });
+        for (const p of ps.slice(1)) removeEl(p, at);
+        done();
+      }
+    }
+    // 業務内容一覧の表
+    const workItems = v.items.filter(i => !isMeet(i.title));
+    const meetNote = v.chukan === null ? '' : `業務着手時1回、中間打合せ${v.chukan}回、成果品納入時1回`;
+    {
+      const tbl = tbls().find(t => headIdx(t, /業務項目/) >= 0 && headIdx(t, /数量/) >= 0);
+      if (tbl && workItems.length) {
+        const rs = rows(tbl).slice(1);
+        const meetRow = rs.find(r => isMeet(cellText(cells(r)[0])));
+        const itemRows = rs.filter(r => r !== meetRow);
+        const proto = itemRows.find(r => cellText(cells(r)[0]).trim()) || itemRows[0];
+        const anchor = meetRow || null;
+        workItems.forEach((it, k) => {
+          const r = clone(proto);
+          setCellLines(cells(r)[0], [`${k + 1}.${it.title}`]);
+          tbl.insertBefore(r, anchor);
+        });
+        for (const r of itemRows) removeEl(r, null);
+        if (meetRow && meetNote) { const c = cells(meetRow); setCellLines(c[c.length - 1], [meetNote]); }
+        done();
+      }
+    }
+    // 検討対象河川の表
+    {
+      const tbl = tbls().find(t => headIdx(t, /水系/) >= 0 && headIdx(t, /河川名/) >= 0);
+      if (tbl && (v.kasen || v.suikei)) {
+        const r = rows(tbl)[1], c = cells(r);
+        const put = (re, val) => { const i = headIdx(tbl, re); if (i >= 0 && val && c[i]) setCellLines(c[i], [val]); };
+        put(/^級$/, v.kyu); put(/水系/, v.suikei); put(/河川名/, v.kasen); put(/市町村/, v.shi);
+        done();
+      }
+    }
+    // 位置図（図－1　業務対象箇所）
+    if (v.map) {
+      const cap = top().find(p => /業務対象箇所/.test(pText(p)) && /図/.test(pText(p)) && [...p.getElementsByTagNameNS(W, 'instrText')].some(i => /SEQ/.test(i.textContent)));
+      if (cap) {
+        const empties = [];
+        for (let n = cap.previousSibling; n; n = n.previousSibling) { if (n.nodeType !== 1) continue; if (isEmptyP(n)) empties.push(n); else break; }
+        const p = empties[0] || doc.createElementNS(W, 'w:p');
+        if (!empties.length) body.insertBefore(p, cap);
+        for (const e of empties.slice(1)) removeEl(e, p);
+        await addPicture(zip, doc, p, v.map);
+        done();
+      }
+    }
+
+    // ---- 2.2 実施方針（特記仕様書の枠） ----
+    {
+      const boxPs = top().filter(p => [...p.getElementsByTagNameNS(W, 'txbxContent')].some(tb => /^＜特記仕様書＞/.test(pText(kids(tb, 'p')[0] || doc.createElement('x')).trim())));
+      const items = v.items.filter(i => !isMeet(i.title) && !isCheck(i.title));
+      if (boxPs.length && items.length) {
+        const prevP = p => { for (let n = p.previousSibling; n; n = n.previousSibling) if (n.nodeType === 1) { if (n.localName === 'p' && pText(n).trim()) return n; if (!isEmptyP(n)) return null; } return null; };
+        const blocks = boxPs.map(bp => ({ head: prevP(bp), box: bp, after: [] }));
+        blocks.forEach((b, i) => {
+          const stopAt = blocks[i + 1] && blocks[i + 1].head;
+          for (let n = b.box.nextSibling; n; n = n.nextSibling) {
+            if (n.nodeType !== 1) continue;
+            if (n === stopAt || n.localName !== 'p' || hasBreak(n) || /heading|見出し/i.test(styleOf(n)) && n !== b.head) break;
+            b.after.push(n);
+          }
+        });
+        const ok = blocks.filter(b => b.head);
+        if (ok.length) {
+          const generic = ok.find(b => hole(pText(b.head))) || ok[Math.min(1, ok.length - 1)];
+          const first = ok[0], last = ok[ok.length - 1];
+          const anchor = doc.createElementNS(W, 'w:p');   // 入れる場所のしるし（あとで消す）
+          body.insertBefore(anchor, first.head);
+          const used = new Set();
+          const made = [];
+          for (const it of items) {
+            let src = generic, own = false;
+            if (isPlan(it.title) && isPlan(pText(first.head)) && !used.has(first)) { src = first; own = true; }
+            else if (isReport(it.title) && isReport(pText(last.head)) && !used.has(last)) { src = last; own = true; }
+            if (own) used.add(src);
+            const els = [src.head, src.box, ...src.after].map(e => own ? e : clone(e));
+            setPText(els[0], it.title);
+            els[1] = boxToTable(doc, els[1], it);
+            made.push(...els);
+          }
+          for (const e of made) body.insertBefore(e, anchor);
+          body.removeChild(anchor);
+          for (const b of ok) for (const e of [b.head, b.box, ...b.after]) if (e.parentNode && !made.includes(e)) removeEl(e, made[0]);
+          done();
+        }
+      }
+    }
+
+    // ---- 3. 業務工程 ----
+    {
+      const p = top().find(p => /^履行期間：（自）/.test(pText(p).trim()));
+      if (p && (v.from || v.to)) {
+        setPText(p, `履行期間：（自）${v.from || '令和○年○月○日'}  （至）${v.to || '令和○年○月○日'}`); done();
+        const t = scheduleTable(doc, v, workItems);
+        if (t) { body.insertBefore(t, p.nextSibling); done(); }
+      }
+    }
+
+    // ---- 4. 業務組織計画 ----
+    {
+      const tbl = tbls().find(t => headIdx(t, /^配置$/) >= 0 && headIdx(t, /^氏名$/) >= 0);
+      if (tbl && (v.mgr || v.chk || v.tan.length || v.sales)) {
+        const ci = { name: headIdx(tbl, /^氏名$/), dept: headIdx(tbl, /所属/), qual: headIdx(tbl, /資格/), field: headIdx(tbl, /担当分野/) };
+        const groups = [];
+        for (const r of rows(tbl).slice(1)) {
+          const t = key(cellText(cells(r)[0]));
+          if (t) groups.push({ label: t, rows: [r] }); else if (groups.length) groups[groups.length - 1].rows.push(r);
+        }
+        const who = { 管理技術者: v.mgr ? [v.mgr] : [], 照査技術者: v.chk ? [v.chk] : [], 担当技術者: v.tan, 営業担当: v.sales ? [v.sales] : [] };
+        const field = { 管理技術者: '業務の総括', 照査技術者: '成果品の照査' };
+        for (const g of groups) {
+          const label = Object.keys(who).find(k => g.label.includes(k));
+          if (!label) continue;
+          const ps = who[label];
+          if (!ps.length) continue;
+          while (g.rows.length < ps.length) { const r = clone(g.rows[g.rows.length - 1]); tbl.insertBefore(r, g.rows[g.rows.length - 1].nextSibling); g.rows.push(r); }
+          while (g.rows.length > ps.length && g.rows.length > 1) removeEl(g.rows.pop(), null);
+          ps.forEach((p, i) => {
+            const c = cells(g.rows[i]);
+            if (ci.name >= 0) setCellLines(c[ci.name], [p.name]);
+            if (ci.dept >= 0) setCellLines(c[ci.dept], [p.dept, p.post].filter(Boolean));
+            if (ci.qual >= 0) setCellLines(c[ci.qual], p.quals);
+            if (ci.field >= 0 && field[label]) setCellLines(c[ci.field], [field[label]]);
+          });
+        }
+        done();
+      }
+    }
+    const co = v.co || {};
+    for (const p of top()) {
+      const t = pText(p).trim();
+      if (/^連絡先：/.test(t) && co.name) { setPText(p, `連絡先：${[co.name, co.office, co.dept].filter(Boolean).join('　')}`); done(); }
+      else if (/^〒/.test(t) && hole(t) && co.addr) { setPText(p, `〒${N(co.zip).replace(/^〒/, '').trim()}　${co.addr}`.replace(/^〒　/, '')); done(); }
+      else if (/^TEL：/.test(t) && /FAX/.test(t) && /x{3}/i.test(t) && co.tel) { setPText(p, `TEL：　${co.tel}／　FAX：　${co.fax || ''}`); done(); }
+      else if (/管理技術者：[○〇]+$/.test(t) && v.mgr) { replaceInP(p, /[○〇]+$/, v.mgr.name); done(); }
+    }
+
+    // ---- 5. 打合せ計画 ----
+    if (v.chukan !== null) {
+      for (const p of top()) if (/以下のとおり[○〇]回を基本/.test(pText(p))) { replaceInP(p, /[○〇]回を基本/, `${v.chukan + 2}回を基本`); done(); }
+      const tbl = tbls().find(t => headIdx(t, /段階/) >= 0 && headIdx(t, /打合せ内容/) >= 0);
+      if (tbl) {
+        const rs = rows(tbl).slice(1);
+        const mid = rs.filter(r => /中間/.test(cellText(cells(r)[headIdx(tbl, /段階/)])));
+        if (mid.length) {
+          const iNo = headIdx(tbl, /回数/), iSt = headIdx(tbl, /段階/), iTx = headIdx(tbl, /打合せ内容/);
+          const topics = workItems.filter(i => !isPlan(i.title) && !isReport(i.title) && !isCheck(i.title)).map(i => i.title);
+          const n = v.chukan;
+          const per = [];
+          for (let k = 0; k < n; k++) {
+            if (topics.length >= n) per.push(topics.slice(Math.floor(k * topics.length / n), Math.floor((k + 1) * topics.length / n)));
+            else per.push(topics[k] ? [topics[k]] : ['○○○○']);
+          }
+          let at = mid[mid.length - 1];
+          const news = per.map((ts, k) => {
+            const r = clone(mid[0]);
+            const c = cells(r);
+            setCellLines(c[iSt], [`中間第${k + 1}回`]);
+            setCellLines(c[iTx], ts.map(t => '・' + t));
+            return r;
+          });
+          for (const r of news) { tbl.insertBefore(r, at.nextSibling); at = r; }
+          for (const r of mid) removeEl(r, null);
+          if (iNo >= 0) rows(tbl).slice(1).forEach((r, k) => setCellLines(cells(r)[iNo], [String(k + 1)]));
+          done();
+        }
+      }
+      // 業務内容の表の「打合せ・協議」の備考は上で入れた
+    }
+
+    // ---- 7. 成果品 ----
+    if (v.seika) {
+      const p = top().find(p => /^報告書（/.test(pText(p).trim()) && /[：:]/.test(pText(p)));
+      if (p) { setPText(p, `報告書（${v.seika.what}）　：${v.seika.n}`); done(); }
+    }
+
+    // ---- 8. 使用する主な図書及び基準 ----
+    {
+      const tbl = tbls().find(t => headIdx(t, /名称/) >= 0 && headIdx(t, /編集|発行/) >= 0);
+      if (tbl) {
+        const iNm = headIdx(tbl, /名称/), iPb = headIdx(tbl, /編集|発行$/), iDt = headIdx(tbl, /発行年月|年月/);
+        const rs = rows(tbl).slice(1);
+        const rest = [...v.stds];
+        let changed = false;
+        const putRow = (r, s) => { const c = cells(r); setCellLines(c[iNm], [s.name]); if (iPb >= 0) setCellLines(c[iPb], [s.pub || '']); if (iDt >= 0) setCellLines(c[iDt], [s.date || '']); changed = true; };
+        const tok = rs.find(r => /特記仕様書/.test(cellText(cells(r)[iNm])));
+        if (tok && v.hatchu && iPb >= 0 && !cellText(cells(tok)[iPb]).trim()) { setCellLines(cells(tok)[iPb], [v.hatchu]); changed = true; }
+        const common = rest.findIndex(s => s.common);
+        const cr = rs.find(r => /共通仕様書/.test(cellText(cells(r)[iNm])));
+        if (cr && common >= 0) { putRow(cr, rest[common]); rest.splice(common, 1); }
+        for (const r of rs) {
+          if (!rest.length) break;
+          if (!cellText(cells(r)[iNm]).trim()) putRow(r, rest.shift());
+        }
+        if (changed) done();
+      }
+    }
+
+    // ---- 9. 連絡体制（図の中の名前） ----
+    filled += fillBoxes(doc, v);
+
+    // ---- 11. その他（責任者の名前） ----
+    for (const p of doc.getElementsByTagNameNS(W, 'p')) {
+      if (v.mgr) {
+        filled += replaceInP(p, /[○〇]{2}[\s　]*[○〇]{2}(（管理技術者）)/, `${v.mgr.name}$1`);
+        filled += replaceInP(p, /(管理技術者の)[○〇]{2}(を)/, `$1${v.mgr.name}$2`);
+      }
+      if (v.pref) filled += replaceInP(p, /[○〇]{2}県/, v.pref);
+      if (co.office) filled += replaceInP(p, /[○〇]{2}本社/, co.office);
+    }
+
+    // 開いたときに目次・図表番号を新しくする
+    const setXml = zip.file('word/settings.xml');
+    if (setXml) {
+      const sd = parseXml(await setXml.async('string'));
+      const root = sd.documentElement;
+      if (!child(root, 'updateFields')) {
+        const u = sd.createElementNS(W, 'w:updateFields'); u.setAttributeNS(W, 'w:val', 'true');
+        const AFTER = ['hdrShapeDefaults', 'footnotePr', 'endnotePr', 'compat', 'docVars', 'rsids', 'mathPr', 'attachedSchema', 'themeFontLang', 'clrSchemeMapping', 'doNotIncludeSubdocsInStats', 'doNotAutoCompressPictures', 'forceUpgrade', 'captions', 'readModeInkLockDown', 'smartTagType', 'schemaLibrary', 'shapeDefaults', 'doNotEmbedSmartTags', 'decimalSymbol', 'listSeparator'];
+        const before = [...root.childNodes].find(n => n.nodeType === 1 && AFTER.includes(n.localName));
+        root.insertBefore(u, before || null);
+        zip.file('word/settings.xml', new XMLSerializer().serializeToString(sd));
+      }
+    }
+
+    // まだ ○○ の所を数える（代わりの図形・目次の中は数えない）
+    let left = 0;
+    for (const p of doc.getElementsByTagNameNS(W, 'p')) {
+      let n = p.parentNode, fb = false;
+      for (; n; n = n.parentNode) if (n.localName === 'Fallback' || n.localName === 'sdt') { fb = true; break; }
+      if (!fb && /[○〇]{2,}/.test(pText(p))) left++;
+    }
+    zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    return { blob, filled, left };
+  }
+
+  // 「＜特記仕様書＞」の枠（大きさが決まった図形）を、ページをまたげる点線の表にする
+  function boxToTable(doc, boxP, it) {
+    const tb = boxP.getElementsByTagNameNS(W, 'txbxContent')[0];
+    const ps = kids(tb, 'p');
+    const ext = boxP.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', 'extent')[0];
+    const width = ext ? Math.round(+ext.getAttribute('cx') / 635) : 8745;
+    const pTitle = ps[0], pSub = ps[1] || ps[0], pBody = ps[2] || ps[ps.length - 1];
+    const P = (proto, text, ind) => {
+      const p = doc.createElementNS(W, 'w:p');
+      const ppr = child(proto, 'pPr');
+      const c = ppr ? ppr.cloneNode(true) : doc.createElementNS(W, 'w:pPr');
+      if (ind) {
+        let el = child(c, 'ind');
+        if (!el) {
+          // w:ind は決まった順番の場所に入れる（jc や rPr より前）
+          el = doc.createElementNS(W, 'w:ind');
+          const LATER = ['contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
+          c.insertBefore(el, [...c.childNodes].find(n => n.nodeType === 1 && LATER.includes(n.localName)) || null);
+        }
+        for (const a of ['left', 'firstLine', 'hanging', 'start']) el.removeAttributeNS(W, a);
+        el.setAttributeNS(W, 'w:left', String(ind.left));
+        if (ind.first) el.setAttributeNS(W, 'w:firstLine', String(ind.first));
+        if (ind.hang) el.setAttributeNS(W, 'w:hanging', String(ind.hang));
+      }
+      p.appendChild(c);
+      const r = doc.createElementNS(W, 'w:r');
+      const rpr = firstRpr(proto);
+      if (rpr) r.appendChild(rprClone(doc, rpr));
+      r.appendChild(mkT(doc, text));
+      p.appendChild(r);
+      return p;
+    };
+    const out = [P(pTitle, pText(pTitle).trim() || '＜特記仕様書＞'), P(pSub, `${it.no ? it.no + '　' : ''}${it.title}`)];
+    // 項目の中の番号（１）・①・イ など）で字下げを変える
+    const stack = [];
+    let depth = 0;
+    const base = 315;
+    for (const t of it.body.length ? it.body : ['（特記仕様書の文をここに）']) {
+      const mk = markOf(t);
+      if (mk && mk !== 'paren') {
+        const at = stack.indexOf(mk);
+        if (at >= 0) stack.length = at + 1; else stack.push(mk);
+        depth = stack.length;
+        const left = base + 210 * (depth - 1) + 420;
+        out.push(P(pBody, t.replace(MARKS.find(([k]) => k === mk)[1], m => m.trim() + (mk === 'kana' ? '　' : '')), { left, hang: 420 }));
+      } else {
+        const left = depth ? base + 210 * (depth - 1) + 420 : 525;
+        out.push(P(pBody, t, { left, first: 210 }));
+      }
+    }
+    const tbl = parseXml(`<w:tbl xmlns:w="${W}"><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:jc w:val="center"/>` +
+      `<w:tblBorders>${['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="dashed" w:sz="4" w:space="0" w:color="000000"/>`).join('')}</w:tblBorders>` +
+      `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="28" w:type="dxa"/><w:left w:w="117" w:type="dxa"/><w:bottom w:w="57" w:type="dxa"/><w:right w:w="117" w:type="dxa"/></w:tblCellMar>` +
+      `<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
+      `<w:tr><w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr></w:tc></w:tr></w:tbl>`).documentElement;
+    const node = doc.importNode(tbl, true);
+    const tc = node.getElementsByTagNameNS(W, 'tc')[0];
+    for (const p of out) tc.appendChild(p);
+    // 元の段落にあったしおりは、表の中に残す
+    for (const b of [...boxP.getElementsByTagNameNS(W, 'bookmarkStart'), ...boxP.getElementsByTagNameNS(W, 'bookmarkEnd')]) out[0].appendChild(b);
+    return node;
+  }
+
+  // 業務工程表（月の欄だけ。線は Word で引く）
+  function scheduleTable(doc, v, workItems) {
+    const today = new Date();
+    const a = (v.from && parseDate(v.from)) || parseDate(v.nengetsu) || { y: today.getFullYear(), m: today.getMonth() + 1 };
+    const b = parseDate(v.to);
+    if (!b) return null;
+    const months = [];
+    let y = a.y, m = a.m;
+    while ((y < b.y || (y === b.y && m <= b.m)) && months.length < 36) {
+      months.push({ y, m });
+      if (++m > 12) { m = 1; y++; }
+    }
+    if (!months.length) return null;
+    const total = 9070, first = 2700, mw = Math.floor((total - first) / months.length);
+    const rowsT = [...workItems.map((it, k) => `${k + 1}.${it.title}`), '打合せ・協議'];
+    const years = [];
+    for (const mo of months) { const l = years[years.length - 1]; if (l && l.y === mo.y) l.n++; else years.push({ y: mo.y, n: 1 }); }
+    const nen = y => y >= 2019 ? `令和${y - 2018}年` : `${y}年`;
+    const P = (t, jc = 'center') => `<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jc}"/><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:pPr>${t ? `<w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>` : ''}</w:p>`;
+    const shade = '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>';
+    const TC = (w, t, extra = '', jc) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${extra}<w:vAlign w:val="center"/></w:tcPr>${P(t, jc)}</w:tc>`;
+    let x = `<w:tbl xmlns:w="${W}"><w:tblPr><w:tblW w:w="${first + mw * months.length}" w:type="dxa"/><w:jc w:val="center"/>` +
+      `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('')}</w:tblBorders>` +
+      `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr>` +
+      `<w:tblGrid><w:gridCol w:w="${first}"/>${months.map(() => `<w:gridCol w:w="${mw}"/>`).join('')}</w:tblGrid>`;
+    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${TC(first, '項　目', `<w:vMerge w:val="restart"/>${shade}`)}${years.map(y => TC(mw * y.n, nen(y.y), `${y.n > 1 ? `<w:gridSpan w:val="${y.n}"/>` : ''}${shade}`)).join('')}</w:tr>`;
+    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${TC(first, '', `<w:vMerge/>${shade}`)}${months.map(mo => TC(mw, `${mo.m}月`, shade)).join('')}</w:tr>`;
+    for (const t of rowsT) x += `<w:tr><w:trPr><w:trHeight w:val="454"/></w:trPr>${TC(first, t, '', 'left')}${months.map(() => TC(mw, '')).join('')}</w:tr>`;
+    x += '</w:tbl>';
+    return doc.importNode(parseXml(x).documentElement, true);
+  }
+
+  // 位置図を段落に入れる（文字の幅いっぱい、縦は 20 cm まで）
+  async function addPicture(zip, doc, p, img) {
+    const relPath = 'word/_rels/document.xml.rels';
+    const rels = parseXml(await zip.file(relPath).async('string'));
+    const ids = [...rels.documentElement.childNodes].filter(n => n.nodeType === 1).map(n => +(/^rId(\d+)$/.exec(n.getAttribute('Id')) || [0, 0])[1]);
+    const rid = 'rId' + (Math.max(0, ...ids) + 1);
+    let media = `media/ichizu_${Date.now().toString(36)}.${img.ext}`;
+    zip.file('word/' + media, img.bytes);
+    const rel = rels.createElementNS('http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship');
+    rel.setAttribute('Id', rid); rel.setAttribute('Type', R_NS + '/image'); rel.setAttribute('Target', media);
+    rels.documentElement.appendChild(rel);
+    zip.file(relPath, new XMLSerializer().serializeToString(rels));
+    const ctPath = '[Content_Types].xml';
+    let ct = await zip.file(ctPath).async('string');
+    if (!new RegExp(`Extension="${img.ext}"`, 'i').test(ct)) {
+      ct = ct.replace('</Types>', `<Default Extension="${img.ext}" ContentType="image/${img.ext}"/></Types>`);
+      zip.file(ctPath, ct);
+    }
+    const maxW = 9070 * 635, maxH = 20 * 360000;
+    let cx = maxW, cy = Math.round(maxW * img.h / img.w);
+    if (cy > maxH) { cy = maxH; cx = Math.round(maxH * img.w / img.h); }
+    const used = [...doc.getElementsByTagName('*')].filter(e => e.localName === 'docPr' || e.localName === 'cNvPr').map(e => +e.getAttribute('id') || 0);
+    const id = Math.max(0, ...used) + 1;
+    const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', A = 'http://schemas.openxmlformats.org/drawingml/2006/main', PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+    const x = `<w:r xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R_NS}"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+      `<wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${id}" name="位置図"/>` +
+      `<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>` +
+      `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>` +
+      `<pic:nvPicPr><pic:cNvPr id="${id}" name="位置図.${img.ext}"/><pic:cNvPicPr><a:picLocks noChangeAspect="1"/></pic:cNvPicPr></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+      `</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    let ppr = child(p, 'pPr');
+    if (!ppr) { ppr = doc.createElementNS(W, 'w:pPr'); p.insertBefore(ppr, p.firstChild); }
+    let jc = child(ppr, 'jc');
+    if (!jc) { jc = doc.createElementNS(W, 'w:jc'); ppr.insertBefore(jc, child(ppr, 'rPr') || null); }
+    jc.setAttributeNS(W, 'w:val', 'center');
+    p.appendChild(doc.importNode(parseXml(x).documentElement, true));
+  }
+
+  // 連絡体制・緊急時連絡体制の図の中（テキストボックス）
+  function fillBoxes(doc, v) {
+    let n = 0;
+    const co = v.co || {};
+    const SLOT = /^[\s　]*[○〇]{2}[\s　]+[○〇]{2}[\s　]*$/;
+    const deptOf = p => co.office && p.dept.startsWith(co.office) ? p.dept.slice(co.office.length).trim() : p.dept;
+    const person = (ps, p, withHead) => {
+      for (const q of ps) {
+        const t = pText(q);
+        if (SLOT.test(t)) n += replaceInP(q, /[○〇]{2}[\s　]+[○〇]{2}/, p.name);
+        else if (/TEL/i.test(t) && p.tel) n += replaceInP(q, /[xX]{2,3}-[xX]{4}-[xX]{4}(（直通）)?/, p.tel);
+        else if (/FAX/i.test(t) && co.fax) n += replaceInP(q, /[xX]{2,3}-[xX]{4}-[xX]{4}/, co.fax);
+        else if (/e-?mail/i.test(t) && p.mail) n += replaceInP(q, /x{3,}\s*@[\w.\-]+/i, p.mail);
+        else if (withHead && /グループ[\s　]*[○〇]{2}チーム/.test(t) && p.dept) n += replaceInP(q, /^.*$/, deptOf(p));
+      }
+    };
+    for (const tb of doc.getElementsByTagNameNS(W, 'txbxContent')) {
+      const ps = kids(tb, 'p');
+      const ts = ps.map(pText);
+      const all = ts.join('\n');
+      const slots = ts.filter(t => SLOT.test(t)).length;
+      if (/^[○〇]{4}/.test(ts[0] || '') || /x{4}\.jp/.test(all)) continue;     // 発注者の欄
+      if (/グループマネ[ジー]ャー[\s　]*[○〇]{2}[\s　]*[○〇]{2}/.test(all) && v.gm) for (const q of ps) n += replaceInP(q, /(グループマネ[ジー]ャー[\s　]*)[○〇]{2}[\s　]*[○〇]{2}/, `$1${v.gm.name}`);
+      if (/営業グループ/.test(all)) {
+        if (v.sales) { for (const q of ps) n += replaceInP(q, /(営業グループ[\s　]*)[○〇]{2}[\s　]+[○〇]{2}/, `$1${v.sales.name}`); person(ps, v.sales, false); }
+        continue;
+      }
+      if (/^管理技術者$/.test((ts[0] || '').trim())) { if (v.mgr) person(ps, v.mgr, false); continue; }
+      if (slots >= 2) {
+        if (!v.tan.length) continue;
+        const at = ts.map((t, i) => SLOT.test(t) ? i : -1).filter(i => i >= 0);
+        at.forEach((s, k) => {
+          const e = k + 1 < at.length ? at[k + 1] : ps.length;
+          const grp = ps.slice(s, e);
+          if (v.tan[k]) person(grp, v.tan[k], false);
+          else if (k >= v.tan.length) for (const q of grp) removeEl(q, null);
+        });
+        const head = ps[0];
+        if (/[○〇]{2}チーム/.test(pText(head)) && v.tan[0].dept) n += replaceInP(head, /^.*$/, deptOf(v.tan[0]));
+        continue;
+      }
+      if (slots === 1 && /FAX/i.test(all) && /@/.test(all)) { if (v.mgr) person(ps, v.mgr, true); continue; }
+      if (slots === 1 && /@/.test(all) && /グループ/.test(ts[0] || '')) { if (v.chk) person(ps, v.chk, true); continue; }
+    }
+    return n;
+  }
+
+  // ---------- 作る ----------
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  async function make() {
+    if (!state.tpl) return;
+    const v = current();
+    setResult('作っています…');
+    try {
+      const r = await fillTemplate(v);
+      const nm = `業務計画書_${(v.gyomu || '新しい業務').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)}.docx`;
+      download(r.blob, nm);
+      setResult(`「${nm}」を作りました（${r.filled} か所 入れました）。` +
+        (r.left ? `\nまだ「○○」のままの所が ${r.left} か所あります。Word で「○○」を検索して、書き足してください（業務フローの図・実施方針の本文など）。` : '') +
+        '\nWord で開くと「フィールドを更新しますか」と出るので「はい」を押してください（目次と図表の番号がそろいます）。');
+    } catch (e) {
+      console.error(e);
+      setResult('作れませんでした：' + (e.message || e), true);
+    }
+  }
+
+  // ---------- 画面のつなぎ ----------
+  $('pickAll').addEventListener('click', () => $('fileAll').click());
+  $('fileAll').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
+  for (const b of document.querySelectorAll('[data-pick]')) {
+    const k = b.dataset.pick;
+    b.addEventListener('click', () => $('file-' + k).click());
+    $('file-' + k).addEventListener('change', e => { addFiles([...e.target.files], k); e.target.value = ''; });
+  }
+  const drop = $('drop');
+  for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); });
+  for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) drop.classList.remove('over'); });
+  document.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+  $('make').addEventListener('click', make);
+  restoreTpl();
+
+  // テスト用（画面の外から中身を確かめる）
+  window.__gk = { state, parseSpec, current, fillTemplate, get queue() { return queue; } };
+})();
+</script>
+</body>
+</html>

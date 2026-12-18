@@ -1,0 +1,10 @@
+.claude/
+*.docx
+*.pdf
+*.xdw
+*.xbd
+dist/
+app/bin/
+app/obj/
+app/tool.html
+見本/

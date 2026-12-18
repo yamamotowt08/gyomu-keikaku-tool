@@ -155,7 +155,7 @@
   </section>
 
   <footer>
-    v<span id="ver">1.0.1</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.0.2</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -222,19 +222,28 @@
       return { cMapData: new Uint8Array(await res.arrayBuffer()), compressionType: 1 };
     }
   }
-  async function openPdf(buf) {
+  async function openPdf(buf, ms = 90000) {
     if (!pdfReady) {
       const ws = $('pdfWorkerSrc');
       pdfjsLib.GlobalWorkerOptions.workerSrc = ws.textContent.trim()
         ? URL.createObjectURL(new Blob([ws.textContent], { type: 'text/javascript' })) : ws.dataset.src;
       pdfReady = true;
     }
+    const task = pdfjsLib.getDocument({ data: new Uint8Array(buf), CMapReaderFactory: CMapReader, useWorkerFetch: false, isEvalSupported: false });
     try {
-      return await pdfjsLib.getDocument({ data: new Uint8Array(buf), CMapReaderFactory: CMapReader, useWorkerFetch: false, isEvalSupported: false }).promise;
+      return await withTimeout(task.promise, ms, 'PDF を開くのに時間がかかりすぎました');
     } catch (e) {
-      if (e && e.name === 'PasswordException') throw new Error('パスワード付きの PDF は読めません');
+      try { task.destroy(); } catch (_) { }
+      if (e && e.name === 'PasswordException') throw Object.assign(new Error('パスワード付きの PDF は読めません'), { password: true });
+      if (e && !e.timeout && !/[ぁ-んァ-ン一-龠]/.test(e.message || '')) throw new Error(`この PDF を開けませんでした（${e.message || e}）`);
       throw e;
     }
+  }
+  // 決まった時間で返事がないときは、止まらずにエラーにする
+  function withTimeout(p, ms, msg) {
+    let t;
+    return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(msg), { timeout: true })), ms); })])
+      .finally(() => clearTimeout(t));
   }
   // ページの文字を、上から下・左から右の「行」に並べ直す（PDF の中の順番はばらばらのことがある）
   function pageLines(items) {
@@ -271,7 +280,10 @@
     const avg = segs.reduce((a, s) => a + [...s].length, 0) / segs.length;
     return avg <= 3.5 ? t.replace(/([^\x00-\x7F]) (?=[^\x00-\x7F])/g, '$1') : t;
   }
-  async function pdfSpecLines(buf) {
+  function pdfSpecLines(buf) {
+    return withTimeout(pdfSpecLines0(buf), 180000, 'PDF を読むのに時間がかかりすぎました');
+  }
+  async function pdfSpecLines0(buf) {
     const doc = await openPdf(buf);
     const out = [];
     for (let i = 1; i <= doc.numPages; i++) {
@@ -281,7 +293,7 @@
       p.cleanup();
     }
     doc.destroy();
-    if (out.map(l => l.text).join('').length < 30) throw new Error('文字が入っていない PDF でした（スキャンした PDF など）。2 の欄に手で入れてください');
+    if (out.map(l => l.text).join('').length < 30) throw Object.assign(new Error('文字が入っていない PDF でした（スキャンした PDF など）。2 の欄に手で入れてください'), { noText: true });
     // 右の端まで届いている行は、次の行に続く
     const long = out.filter(l => l.text.length > 10).map(l => l.x1).sort((a, b) => a - b);
     const right = long.length ? long[Math.floor(long.length * 0.9)] : 0;
@@ -567,7 +579,10 @@
   // =====================================================================
   //  位置図（PDF・画像）
   // =====================================================================
-  async function mapFromPdf(buf, name) {
+  function mapFromPdf(buf, name) {
+    return withTimeout(mapFromPdf0(buf, name), 90000, '位置図の PDF を絵にするのに時間がかかりすぎました');
+  }
+  async function mapFromPdf0(buf, name) {
     const doc = await openPdf(buf);
     const page = await doc.getPage(1);
     const vp0 = page.getViewport({ scale: 1 });
@@ -667,11 +682,15 @@
     }
     if (x === 'pdf') {
       try {
-        const doc = await openPdf(await file.arrayBuffer());
-        const pages = doc.numPages;
-        let t = '';
-        for (let i = 1; i <= Math.min(3, pages); i++) t += (await (await doc.getPage(i)).getTextContent()).items.map(it => it.str || '').join('');
-        doc.destroy();
+        const peek = async () => {
+          const doc = await openPdf(await file.arrayBuffer(), 20000);
+          const pages = doc.numPages;
+          let t = '';
+          for (let i = 1; i <= Math.min(3, pages); i++) t += (await (await doc.getPage(i)).getTextContent()).items.map(it => it.str || '').join('');
+          doc.destroy();
+          return { pages, t };
+        };
+        const { pages, t } = await withTimeout(peek(), 25000, 'timeout');
         if (/仕様書|業務委託|業務の目的|業務内容|適用範囲|履行期間|業務期間|貸与/.test(t.replace(/\s/g, ''))) return 'spec';
         // 位置図はふつう 1 ページ。表紙の文字が少ない特記仕様書や、スキャンした特記仕様書は 2 ページ以上
         if (pages >= 2) return 'spec';
@@ -682,19 +701,29 @@
   }
 
   const SLOT_NAME = { tpl: '業務計画書のひな形', spec: '特記仕様書', addr: '連絡先', map: '位置図' };
-  const placed = [];   // 入れたファイルと行（新しい順）
+  const placed = [];   // { name, kind, ng } 入れたファイルと行（新しい順）
   function showPlaced() {
-    setStatus(placed.slice(0, 4).map(([n, k]) => `「${n}」→ ${SLOT_NAME[k]}`).join('\n') +
-      '\nちがう行に入ったときは、ファイルを正しい行の上にドラッグしてください。');
+    const ls = placed.slice(0, 4).map(p => `「${p.name}」→ ${p.ng || (p.kind ? SLOT_NAME[p.kind] : '受け取りました。見分けています…')}`);
+    setStatus(ls.join('\n') + (placed.some(p => p.kind) ? '\nちがう行に入ったときは、ファイルを正しい行の上にドラッグしてください。' : ''), placed.slice(0, 4).some(p => p.ng));
   }
   let queue = Promise.resolve();
   function addFiles(files, kind) {
-    for (const f of files) queue = queue.then(() => loadFile(f, kind)).catch(e => console.error(e));
+    for (const f of files) {
+      const p = { name: f.name, kind: kind || null, ng: '' };
+      placed.unshift(p);
+      queue = queue.then(() => loadFile(f, p)).catch(e => console.error(e));
+    }
+    showPlaced();
   }
-  async function loadFile(file, kind) {
-    kind = kind || await guessKind(file);
+  async function loadFile(file, p) {
+    if (!file.size) {
+      p.ng = '中身が空のファイルでした。メールの添付や ZIP の中から直接入れると、こうなることがあります。いったんデスクトップなどに保存してから入れてください';
+      showPlaced();
+      return;
+    }
+    const kind = p.kind || await guessKind(file);
     const x = extOf(file.name);
-    placed.unshift([file.name, kind]);
+    p.kind = kind;
     showPlaced();
     setSlot(kind, 'busy', `${file.name} を読んでいます…`);
     try {
@@ -732,8 +761,16 @@
 
   async function loadSpec(file, x) {
     let ls;
-    if (x === 'pdf') ls = await pdfSpecLines(await file.arrayBuffer());
-    else if (x === 'docx') ls = await docxSpecLines(await file.arrayBuffer());
+    if (x === 'pdf') {
+      try { ls = await pdfSpecLines(await file.arrayBuffer()); }
+      catch (e) {
+        // パスワード付き・スキャンした PDF は Word でも読めないので、そのまま知らせる
+        if (!APP || e.password || e.noText) throw e;
+        setSlot('spec', 'busy', `${file.name} を Word で開いています…（少し時間がかかります）`);
+        try { ls = await docxSpecLines((await withTimeout(askApp('WordDocx', file), 240000, 'Word で開くのに時間がかかりすぎました')).buf); }
+        catch (e2) { throw new Error(`${e.message}。Word でも開けませんでした（${e2.message}）`); }
+      }
+    } else if (x === 'docx') ls = await docxSpecLines(await file.arrayBuffer());
     else if (x === 'txt') ls = textLines((await file.text()).split(/\r?\n/));
     else if (x === 'doc' || x === 'rtf') {
       if (!APP) throw new Error(`${NEED_APP}、Word で PDF か .docx に保存してから入れてください`);
@@ -1470,11 +1507,17 @@
   });
   // 行の上に落としたら、その行のファイルとして入れる
   document.addEventListener('drop', e => {
-    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    if (!e.dataTransfer) return;
+    if (!e.dataTransfer.files.length) {
+      setStatus('ファイルを受け取れませんでした。メールの添付ファイルや ZIP の中のファイルを直接ドラッグすると、こうなります。いったんデスクトップなどに保存してから、もう一度入れてください。', true);
+      return;
+    }
     const li = rowOf(e);
     addFiles([...e.dataTransfer.files], li ? li.dataset.kind : undefined);
   });
   $('make').addEventListener('click', make);
+  window.addEventListener('error', e => setStatus('うまく動かない所がありました：' + (e.message || ''), true));
+  window.addEventListener('unhandledrejection', e => setStatus('うまく動かない所がありました：' + ((e.reason && e.reason.message) || e.reason || ''), true));
   restoreTpl();
 
   // テスト用（画面の外から中身を確かめる）

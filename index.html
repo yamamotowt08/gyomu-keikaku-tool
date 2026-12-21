@@ -66,6 +66,15 @@
   .inline input { flex: 1 1 10em; width: auto; }
   .inline input[type=number] { flex: 0 0 5em; }
   .kasen { display: grid; grid-template-columns: auto minmax(0, .6fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: center; font-size: .9rem; }
+  .details { margin-top: 8px; font-size: .88rem; }
+  .details > p { margin: 0 0 4px; color: var(--sub); }
+  .details details { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; margin-top: 4px; background: var(--soft); }
+  .details summary { cursor: pointer; font-weight: bold; }
+  .details summary .q { font-weight: normal; color: var(--sub); margin-left: 6px; }
+  .details dl { margin: 4px 0 6px; display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 2px 8px; }
+  .details dt { color: var(--sub); }
+  .details dd { margin: 0; }
+  .details ul { margin: 0; padding-left: 1.2em; }
   .people { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .people th { text-align: left; color: var(--sub); font-size: .82rem; font-weight: bold; padding: 4px 6px; }
   .people td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: middle; }
@@ -119,7 +128,9 @@
       <div class="form">
         <label for="f-gyomu">業務名</label><input type="text" id="f-gyomu">
         <label for="f-mokuteki">業務の目的</label><textarea id="f-mokuteki" rows="3"></textarea>
-        <label for="f-naiyo">業務の内容</label><textarea id="f-naiyo" rows="7" placeholder="1 行に 1 つ（例：現地踏査）"></textarea>
+        <label for="f-naiyo">業務の内容</label>
+        <div><textarea id="f-naiyo" rows="7" placeholder="1 行に 1 つ（例：現地踏査）"></textarea>
+          <div id="details" class="details" hidden></div></div>
         <label for="f-basho">業務の場所</label><input type="text" id="f-basho">
         <label for="f-kasen">河川</label>
         <div class="kasen">
@@ -155,7 +166,7 @@
   </section>
 
   <footer>
-    v<span id="ver">1.0.6</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.1.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -531,6 +542,88 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return good.length >= 2 && good.length >= items.length * 0.6 ? good : [];
   }
 
+  // 項目の中身を「作業内容・条件・数量・留意事項」に分ける
+  const QTY_UNIT = '断面|箇所|か所|カ所|ヶ所|ケ所|基|門|橋|タイプ|ケース|案|地点|測線|測点|回|部|冊|枚|式|区間|本|棟|件|ha|ｋｍ２|km2|㎢|ｍ２|m2|㎡|ｍ３|m3|㎥|ｋｍ|km|ｍ|m';
+  const QTY_RE = new RegExp(`([一-龥ァ-ヶー（）()]{0,10}?)[\\s　]*((?:[LＬAＡ][\\s　]*[=＝][\\s　]*)?[0-9０-９][0-9０-９.,，．]*[\\s　]*(?:${QTY_UNIT}))([\\s　]*程度)?(?![0-9０-９a-zA-Zａ-ｚ]|の?間隔|ピッチ|毎|条|年|月|日)`, 'g');
+  const shorten = (t, n = 200) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  // 「、」で区切る（かっこの中の「、」では区切らない）
+  function splitClauses(t) {
+    const out = []; let cur = '', depth = 0;
+    for (const c of t) {
+      if ('（(「『'.includes(c)) depth++;
+      else if ('）)」』'.includes(c)) depth = Math.max(0, depth - 1);
+      if (depth === 0 && (c === '、' || c === '，')) { out.push(cur); cur = ''; } else cur += c;
+    }
+    if (cur) out.push(cur);
+    return out.map(x => x.trim()).filter(Boolean);
+  }
+  const COND_RE = /基づ|基に|もとに|考慮|踏まえ|準拠|に従い|条件|諸元|程度|以下|以上|を対象|想定|前提|範囲/;
+  function analyzeItem(it) {
+    const body = it.body || [];
+    // 文の頭の番号（「（３）の検討を踏まえ」のような文の中の番号は残す）
+    const cut = p => { const r = stripMark(p); return /^[のでをにはがと－\-‐、]/.test(r.trim()) ? p : r; };
+    // 番号の見出しだけの行（「設計条件の確認」など）は文として扱わない
+    const sentences = body.filter(p => !(markOf(p) && titleLike(stripMark(p))))
+      .flatMap(p => cut(p).split(/(?<=。)/)).map(t => t.trim()).filter(t => t.length > 3);
+    // 作業内容：中の項目（１）・①…）の名前。なければ「～を行う。」「～を作成する。」の文
+    const work = [];
+    const subKind = body.map(markOf).find(k => k && k !== 'dot');
+    if (subKind) {
+      let cur = null;
+      for (const p of body) {
+        const k = markOf(p), t = stripMark(p).trim().replace(/([^\x00-\x7F]) +(?=[^\x00-\x7F])/g, '$1');
+        if (k === subKind && titleLike(t)) { cur = { t, kids: [] }; work.push(cur); }
+        else if (k && k !== subKind && cur && titleLike(t)) cur.kids.push(t);
+      }
+    }
+    let workLines = work.map(w => w.kids.length ? `${w.t}（${w.kids.join('、')}）` : w.t);
+    if (!workLines.length) workLines = sentences
+      .filter(t => /(行う|作成する|検討する|実施する|決定する|整理する|確認する|算出する|把握する|策定する|とりまとめる|取りまとめる|設計する|計算する|調査する|提出する|照査する)(もの[とで]する|ものとする|こと)?。$/.test(t))
+      .slice(0, 4).map(t => shorten(t.replace(/^(受注者|本業務|当業務)は[、，]?/, '')));
+    // 留意事項：「なお、」「ただし、」「※」、留意・配慮・協議・承諾・変更の対象 など
+    const note = sentences.filter(t => /^(なお|ただし)[、，]|^※|留意|注意|配慮|協議の上|承諾|変更の?対象|しないこと|努める/.test(t)).slice(0, 5).map(t => shorten(t));
+    // 条件：「～に基づき」「～を基に」「～を考慮」「程度」「以下」「諸元」など
+    // 条件は、文の中の条件のくだり（「～を基に」「～程度」など）だけを切り出す
+    const cond = [];
+    for (const t of sentences) {
+      if (note.includes(shorten(t))) continue;
+      const cl = splitClauses(t.replace(/。$/, ''));
+      // 条件のくだり。「…の地質、地下水等を…」のように名詞で切れているときは次のくだりまでつなぐ
+      const idx = new Set();
+      cl.forEach((c, i) => {
+        if (!COND_RE.test(c) || /以下に示す|下記|次のとおり|以下のとおり/.test(c)) return;
+        idx.add(i);
+        for (let j = i; j + 1 < cl.length && /[一-龥ァ-ヶー]$/.test(cl[j]); j++) idx.add(j + 1);
+      });
+      const pick = cl.filter((c, i) => idx.has(i));
+      if (!pick.length) continue;
+      const c = pick.join('、');
+      if (c.length < 8 && !/[0-9０-９]/.test(c)) continue;     // 「施工条件」のような語だけのものは除く
+      if (c === cl.join('、') && workLines.includes(shorten(t.replace(/^(受注者|本業務|当業務)は[、，]?/, '')))) {
+        // 作業内容と同じ文のときは、条件のくだりが文の一部のときだけ出す
+        if (cl.length > 1 && pick.length < cl.length) cond.push(shorten(c));
+        continue;
+      }
+      if (!cond.includes(shorten(c))) cond.push(shorten(c));
+      if (cond.length >= 5) break;
+    }
+    // 数量：「L=350m」「代表個所３断面」「１タイプ」「中間時２回」など
+    const qty = [], seen = new Set();
+    for (const [src, t] of [['title', it.title], ...sentences.map(x => ['body', x])]) for (const m of t.matchAll(QTY_RE)) {
+      if (t[m.index - 1] === '第' || /^第/.test(m[1])) continue;
+      if (/^[\s　]*(程度)?の?(間隔|ピッチ|毎|ごと)/.test(t.slice(m.index + m[0].length, m.index + m[0].length + 8))) continue;   // 「20ｍ程度の間隔」は条件
+      const pre = src === 'title' ? '' : m[1].replace(/[（）()]/g, '');
+      const q = `${pre}${pre ? ' ' : ''}${m[2].replace(/[\s　]+/g, '')}${m[3] ? '程度' : ''}`.trim();
+      if (!seen.has(key(q))) { seen.add(key(q)); qty.push(q); }
+      if (qty.length >= 8) break;
+    }
+    // 業務内容一覧の表の単位・数量（「L=350m」があればそれ、なければ 1 式）
+    let unit = '式', num = '1';
+    const lm = /[LＬ][\s　]*[=＝][\s　]*([0-9０-９.,，．]+)[\s　]*(ｋｍ|km|ｍ|m)(?![0-9a-zA-Z２2３3])/.exec([it.title, ...sentences.slice(0, 2)].join(' '));
+    if (lm) { num = nk(lm[1]).replace(/,/g, ''); unit = /k/i.test(nk(lm[2])) ? 'km' : 'm'; }
+    return { work: workLines, cond, qty, note, unit, num };
+  }
+
   function parseSpec(ls, fname = '') {
     let paras = toParas(ls);
     const paras0 = paras.slice();   // 題を探すとき用（ページの見出しを除く前）
@@ -749,7 +842,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     }
     // 文の中の字の間の空白（PDF の両端そろえのなごり）を取る
     const noSp = t => t.replace(/([^\x00-\x7F]) +(?=[^\x00-\x7F])/g, '$1');
-    for (const it of v.items) it.body = it.body.map(noSp);
+    for (const it of v.items) { it.body = it.body.map(noSp); it.detail = analyzeItem(it); }
     v.mokuteki = v.mokuteki.split('\n').map(noSp).join('\n');
     for (const it of v.items) if (!/^[（(]/.test(it.no) && it.kind === 'paren') it.no = `（${it.no}）`;
 
@@ -1126,6 +1219,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     put('f-basho', v.basho); put('f-kyu', v.kyu); put('f-suikei', v.suikei); put('f-kasen', v.kasen); put('f-shi', v.shi);
     put('f-hatchu', v.hatchu); put('f-from', v.from); put('f-to', v.to); put('f-chukan', v.chukan);
     put('f-taiyo', v.taiyo.join('\n'));
+    showDetails();
+  }
+  // 業務の内容の項目ごとに、特記仕様書から抜き出した中身を見せる
+  const DETAIL_LABEL = [['work', '作業内容'], ['cond', '条件'], ['qty', '数量'], ['note', '留意事項']];
+  function showDetails() {
+    const box = $('details');
+    const sp = state.spec;
+    const byTitle = new Map((sp ? sp.items : []).map(i => [key(i.title), i]));
+    const its = lines($('f-naiyo').value).map(t => byTitle.get(key(t))).filter(i => i && i.detail && DETAIL_LABEL.some(([k]) => i.detail[k].length));
+    box.hidden = !its.length;
+    if (!its.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p>項目ごとの中身（特記仕様書から抜き出したもの。業務内容の表と 2.2 実施方針の下書きに入れます）</p>' + its.map(i => {
+      const d = i.detail;
+      return `<details><summary>${esc(i.title)}<span class="q">${esc(d.unit === '式' ? '1式' : d.num + d.unit)}</span></summary><dl>` +
+        DETAIL_LABEL.filter(([k]) => d[k].length).map(([k, n]) => `<dt>${n}</dt><dd><ul>${d[k].map(x => `<li>${esc(x)}</li>`).join('')}</ul></dd>`).join('') + '</dl></details>';
+    }).join('');
   }
   function showPeople() {
     const tb = $('people').tBodies[0];
@@ -1366,9 +1475,17 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         const itemRows = rs.filter(r => r !== meetRow);
         const proto = itemRows.find(r => cellText(cells(r)[0]).trim()) || itemRows[0];
         const anchor = meetRow || null;
+        const iU = headIdx(tbl, /単位/), iN = headIdx(tbl, /数量/), iB = headIdx(tbl, /備考/);
         workItems.forEach((it, k) => {
           const r = clone(proto);
-          setCellLines(cells(r)[0], [`${k + 1}.${it.title}`]);
+          const c = cells(r);
+          setCellLines(c[0], [`${k + 1}.${it.title}`]);
+          const d = it.detail || analyzeItem(it);
+          if (iU >= 0 && c[iU]) setCellLines(c[iU], [d.unit]);
+          if (iN >= 0 && c[iN]) setCellLines(c[iN], [d.num]);
+          // 備考：表の数量のほかに読み取れた数量（代表 3 断面・1 タイプ など）
+          const extra = d.qty.filter(q => !(d.unit !== '式' && key(q).includes(key(d.num + d.unit))));
+          if (iB >= 0 && c[iB] && extra.length) setCellLines(c[iB], [shorten(extra.join('、'), 50)]);
           tbl.insertBefore(r, anchor);
         });
         for (const r of itemRows) removeEl(r, null);
@@ -1431,6 +1548,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             const els = [src.head, src.box, ...src.after].map(e => own ? e : clone(e));
             setPText(els[0], it.title);
             els[1] = boxToTable(doc, els[1], it);
+            draftUnder(doc, els, it);
             made.push(...els);
           }
           for (const e of made) body.insertBefore(e, anchor);
@@ -1592,6 +1710,21 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     return { blob, filled, left };
+  }
+
+  // 2.2 実施方針の本文：「○○○○」の所に、特記仕様書から抜き出した【作業内容】【条件】【数量】【留意事項】を入れる
+  function draftUnder(doc, els, it) {
+    const d = it.detail || analyzeItem(it);
+    const out = [];
+    for (const [k, n] of DETAIL_LABEL) if (d[k].length) { out.push(`【${n}】`); for (const x of d[k]) out.push('・' + x); }
+    if (!out.length) return;
+    const ps = els.slice(2).filter(e => e.localName === 'p' && pText(e).trim());
+    const hole = ps.find(p => /^[○〇]{4,}$/.test(pText(p).trim()));
+    const proto = hole || ps[ps.length - 1];
+    if (!proto) return;
+    const news = out.map(t => { const q = clone(proto); setPText(q, t); return q; });
+    const i = els.indexOf(proto);
+    if (hole) els.splice(i, 1, ...news); else els.splice(i + 1, 0, ...news);
   }
 
   // 「＜特記仕様書＞」の枠（大きさが決まった図形）を、ページをまたげる点線の表にする
@@ -1857,6 +1990,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     addFiles([...e.dataTransfer.files], li ? li.dataset.kind : undefined);
   });
   $('make').addEventListener('click', make);
+  $('f-naiyo').addEventListener('input', showDetails);
   window.addEventListener('error', e => setStatus('うまく動かない所がありました：' + (e.message || ''), true));
   window.addEventListener('unhandledrejection', e => setStatus('うまく動かない所がありました：' + ((e.reason && e.reason.message) || e.reason || ''), true));
   restoreTpl();

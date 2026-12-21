@@ -155,7 +155,7 @@
   </section>
 
   <footer>
-    v<span id="ver">1.0.4</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.0.5</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -357,6 +357,7 @@
   const MARKS = [
     ['paren', /^[（(]\s*[0-9０-９]{1,2}\s*[)）]\s*/],
     ['num', /^[0-9０-９]{1,2}\s*[)）]\s*/],
+    ['sub3', /^[0-9０-９]{1,2}\s*[．.]\s*[0-9０-９]{1,2}\s*[．.]\s*[0-9０-９]{1,2}(?![0-9０-９])\s*(?=[^\s0-9０-９％%ｍmk㎞.．,，])/],
     ['subnum', /^[0-9０-９]{1,2}\s*[．.]\s*[0-9０-９]{1,2}(?![0-9０-９])\s*(?=[^\s0-9０-９％%ｍmk㎞.．,，])/],
     ['dotnum', /^[0-9０-９]{1,2}\s*[．.]\s*(?=[^0-9０-９\s])/],
     ['numsp', /^[0-9０-９]{1,2}[\s　]+(?=[^\s0-9０-９.．,，、。％%)）ｍmk㎞㎡年月日時分回個本枚件人台箇ヶかケ])/],
@@ -367,6 +368,7 @@
   ];
   const ART = /^第\s*[0-9０-９一二三四五六七八九十百]+\s*条/;            // 第○条
   const CHAP = /^第\s*[0-9０-９一二三四五六七八九十]+\s*[章節編]/;      // 第○章
+  const SECT = /^§\s*[0-9０-９]+\s*[．.]?\s*/;                          // §1. 目的（徳島県の別紙など）
   const markOf = t => { for (const [k, re] of MARKS) if (re.test(t)) return k; return ''; };
   const stripMark = t => { const k = markOf(t); return k ? t.replace(MARKS.find(([n]) => n === k)[1], '') : t; };
   const ascii = c => /[A-Za-z0-9]/.test(c || '');
@@ -384,7 +386,7 @@
       const t = l.text.trim();
       if (!t) { cur = null; prev = null; continue; }
       const indented = prev && /。$/.test(prev.text) && l.x !== undefined && l.x > prev.x + l.h * 0.6;
-      if (!cur || l.para || cur.end || ART.test(t) || CHAP.test(t) || markOf(t) || indented) { cur = { text: t }; out.push(cur); }
+      if (!cur || l.para || cur.end || ART.test(t) || CHAP.test(t) || SECT.test(t) || markOf(t) || indented) { cur = { text: t }; out.push(cur); }
       else cur.text = joinText(cur.text, t);
       cur.end = l.para || (l.full === false);
       prev = l;
@@ -411,9 +413,9 @@
     if (k === 'circle') return t.charCodeAt(0) - 0x2460 === n;
     if (k === 'kana') return KANA_ORDER.some(o => o.indexOf(t[0] === '二' ? 'ニ' : t[0]) === n);
     if (k === 'dot' || k === 'alpha') return true;
-    const m = /([0-9]+)(?:\s*\.\s*([0-9]+))?/.exec(u);
+    const m = /([0-9]+)(?:\s*\.\s*([0-9]+))?(?:\s*\.\s*([0-9]+))?/.exec(u);
     if (!m) return false;
-    return (k === 'subnum' ? +m[2] : +m[1]) === n + 1;
+    return (k === 'sub3' ? +m[3] : k === 'subnum' ? +m[2] : +m[1]) === n + 1;
   }
   function itemsFrom(ps, depth = 0) {
     const top = ps.map(markOf).find(Boolean);
@@ -437,39 +439,60 @@
     }
     // 項目が 1 つだけのときは、その中の番号で分ける（「１．護岸詳細設計」の中の（１）（２）…）
     if (items.length === 1 && depth < 2) { const sub = itemsFrom(items[0].body, depth + 1); if (sub.length >= 2) return sub; }
+    if (items.length <= 3 && depth < 2) {
+      const flat = items.flatMap(i => { const sub = i.title && !isMeet(i.title) ? itemsFrom(i.body, depth + 1) : []; return sub.length >= 3 && sub[0].kind !== 'dot' ? sub : [i]; });
+      if (flat.length > items.length) return flat.filter(i => i.title);
+    }
     const good = items.filter(i => i.title);
     return good.length >= 2 && good.length >= items.length * 0.6 ? good : [];
   }
 
-  function parseSpec(ls) {
+  function parseSpec(ls, fname = '') {
     let paras = toParas(ls);
+    const paras0 = paras.slice();   // 題を探すとき用（ページの見出しを除く前）
     // ページごとに出てくる見出し・欄外の文字（「特記仕様書」など）は除く
     const cnt = new Map();
     for (const t of paras) cnt.set(t, (cnt.get(t) || 0) + 1);
     paras = paras.filter(t => !(cnt.get(t) >= 3 && t.length <= 30));
-    // 後ろに付いている「別記」（個人情報の取扱いなど）は読まない
-    const cut = paras.findIndex((t, i) => i > 5 && /^(別記|別紙)$|^別記[\s　]|個人情報取扱特記事項$/.test(t.trim()));
+    // 後ろに付いている「別記」（個人情報の取扱いなど）は読まない（「別紙」は業務ごとの中身なので読む）
+    const cut = paras.findIndex((t, i) => i > 5 && (/^別記$|^別記[\s　]/.test(t.trim()) || /個人情報取扱特記事項$/.test(t.trim())));
     if (cut > 0) paras = paras.slice(0, cut);
 
-    // 章の分け方：「第○条」があればそれで、なければ「５．業務内容」「３ 業務内容」の短い見出しで
-    const useArt = paras.filter(t => ART.test(t)).length >= 2;
-    const S = { sections: [], pre: [] };
-    let sec = null;
+    // 章を分ける。「別紙」の前と後ろで、それぞれの見出しの付け方（第○条・第○章・§1.・５．・３ ）で分け、後ろの別紙を先に見る
+    const sectionize = ps => {
+      const n = re => ps.filter(t => re.test(t)).length;
+      const useArt = n(ART) >= 2, hasSect = n(SECT) >= 2, hasChap = !useArt && n(CHAP) >= 2;
+      const out = { sections: [], pre: [] };
+      let sec = null;
+      for (const t of ps) {
+        if (useArt && CHAP.test(t) && !ART.test(t)) continue;
+        let title = null;
+        if (SECT.test(t)) title = t.replace(SECT, '').trim();
+        else if (useArt) { if (ART.test(t)) title = t.replace(ART, '').trim(); }
+        else if (CHAP.test(t)) title = t.replace(CHAP, '').trim();
+        else if (!hasSect && !hasChap) { const k = markOf(t); if ((k === 'dotnum' || k === 'numsp') && titleLike(stripMark(t))) title = stripMark(t).trim(); }
+        if (title !== null) {
+          let first = '';
+          const sp = /^(\S{2,14})[\s　]+(.{4,})$/.exec(title);     // 「第13条 履行期間 令和3年…」のように 1 行のとき
+          if (sp && !/。/.test(sp[1]) && (useArt || SECT.test(t))) { title = sp[1]; first = sp[2]; }
+          sec = { title, key: key(title), paras: first ? [first] : [] };
+          out.sections.push(sec);
+        } else if (sec) sec.paras.push(t);
+        else out.pre.push(t);
+      }
+      return out;
+    };
+    const parts = [[]];
     for (const t of paras) {
-      if (useArt && CHAP.test(t) && !ART.test(t)) continue;
-      let title = null;
-      if (useArt) { if (ART.test(t)) title = t.replace(ART, '').trim(); }
-      else if (CHAP.test(t)) title = t.replace(CHAP, '').trim();
-      else { const k = markOf(t); if ((k === 'dotnum' || k === 'numsp') && titleLike(stripMark(t))) title = stripMark(t).trim(); }
-      if (title !== null) {
-        let first = '';
-        const sp = /^(\S{2,14})[\s　]+(.{4,})$/.exec(title);     // 「第13条 履行期間 令和3年…」のように 1 行のとき
-        if (sp && !/。/.test(sp[1]) && useArt) { title = sp[1]; first = sp[2]; }
-        sec = { title, key: key(title), paras: first ? [first] : [] };
-        S.sections.push(sec);
-      } else if (sec) sec.paras.push(t);
-      else S.pre.push(t);
+      const u = t.trim();
+      if (/特記仕様事項は[、，]?\s*(別紙|次)のとおり/.test(u)) { parts[parts.length - 1].push(t); parts.push([]); }
+      else if (/^(別紙|特記仕様事項)[\s　]*[0-9０-９]*$/.test(u)) parts.push([]);
+      else if (/^特記仕様書$/.test(key(u)) && parts[parts.length - 1].filter(x => ART.test(x)).length >= 2) parts.push([t]);
+      else if (/特記仕様書[\s　]*別紙$/.test(u) && parts[parts.length - 1].length) parts.push([t]);
+      else parts[parts.length - 1].push(t);
     }
+    const S = { sections: [], pre: [] };
+    for (const part of parts.slice().reverse()) { const r = sectionize(part); S.sections.push(...r.sections); S.pre.push(...r.pre); }
     const all = paras.join('\n');
     const find = re => S.sections.find(s => re.test(s.key));
     const v = { gyomu: '', mokuteki: '', basho: '', kyu: '', suikei: '', kasen: '', shi: '', hatchu: '', pref: '',
@@ -478,7 +501,7 @@
     // 「業務名：○○」「業務名　○○」「業 務 名 ○○」のような書き方
     const LAB = {
       gyomu: '業務名称|業務名|委託業務名|委託件名|委託名|件名|業務の名称|役務名',
-      basho: '業務箇所|業務場所|業務の場所|業務地|履行場所|履行箇所|履行地点|委託場所|委託箇所|施工場所|調査場所|設計箇所|業務位置|対象箇所',
+      basho: '業務箇所|業務場所|業務の場所|業務地|履行場所|履行箇所|履行地点|委託場所|委託箇所|施工場所|施工箇所|施工位置|調査場所|設計箇所|設計位置|設置位置|業務位置|対象箇所',
       kikan: '履行期間|業務期間|委託期間|履行期限|業務工期|工期',
       kasen: '河川名|対象河川|河川・路線|河川',
       hatchu: '発注者|発注機関',
@@ -497,25 +520,43 @@
 
     // 業務名
     const cleanName = t => String(t || '').replace(/^【[^】]*】\s*/, '').replace(/^(特記仕様書|委託仕様書|仕様書)[\s　]*/, '').replace(/^[「『]|[」』]$/g, '').replace(/[（(]以下.*$/, '')
-      .replace(/[\s　]*(特記仕様書|委託仕様書|仕様書)[\s　]*$/, '').trim();
+      .replace(/[\s　]*(特記仕様書|委託仕様書|仕様書)[\s　]*(別紙)?[\s　]*$/, '').trim();
     v.gyomu = lab('gyomu');
     if (!v.gyomu) {     // 「業務名称」の見出しの次の行
       const i = paras.findIndex(t => /^(業務名称|業務名|委託名|件名)$/.test(key(stripMark(t))));
       if (i >= 0 && paras[i + 1] && !markOf(paras[i + 1])) v.gyomu = paras[i + 1];
+    }
+    if (!v.gyomu) {     // 「○○業務 特記仕様書（別紙）」「○○業務」の次の行が「特記仕様書」「Ｒ８徳土 ○○川 … 護岸設計業務」
+      const GENERIC = /^(委託業務|業務委託)?(特記)?仕様書|^委託業務特記仕様書/;
+      const ok = t => t && /業務|委託/.test(t) && !/。/.test(t) && t.length <= 70 && !GENERIC.test(key(t));
+      for (let i = 0; i < paras0.length && !v.gyomu; i++) {
+        const raw = paras0[i].trim(), t = raw.replace(/^(特記仕様書|委託仕様書)[\s　]*(?=\S)/, '');
+        const m = /^(.{4,60}?(?:業務|委託)(?:[\s　]*[（(][^）)]{1,14}[）)])*)[\s　]*(?:特記仕様書|仕様書)[\s　]*(?:別紙)?$/.exec(t);
+        if (m && ok(m[1])) v.gyomu = m[1];
+        else if (/^(特記仕様書|仕様書)(別紙)?$/.test(key(stripMark(raw))) && i > 0 && ok(paras0[i - 1].trim().replace(/^(特記仕様書|委託仕様書)[\s　]*/, ''))) v.gyomu = paras0[i - 1].trim().replace(/^(特記仕様書|委託仕様書)[\s　]*/, '');
+        else if (/^(?:[RＲ]\s*[0-9０-９]{1,2}|令和\s*[0-9０-９元]+\s*年度)[^。]{4,60}(業務|委託)(?:[\s　]*[（(][^）)]{1,14}[）)])*$/.test(t) && ok(t)) v.gyomu = t;
+      }
     }
     if (!v.gyomu) { const m = /仕様書は[、，,]?[^。]{0,30}?[「『]([^」』]{3,60})[」』]に適用/.exec(all.replace(/\n/g, '')); if (m) v.gyomu = m[1]; }
     if (!v.gyomu) {
       const m = /(?:この|本)?(?:特記|委託)?仕様書は[、，,]?\s*([^。]{3,120}?)[（(]以下/.exec(all.replace(/\n/g, ''));
       if (m) v.gyomu = m[1].replace(/^.*?が発注する/, '');
     }
-    if (!v.gyomu) { const t = [...S.pre, ...paras].slice(0, 8).find(t => /業務|委託/.test(t) && !/。/.test(t) && t.length <= 70 && cleanName(t)); if (t) v.gyomu = t; }
+    if (!v.gyomu) {     // ファイル名（「一般公開特記仕様書R2徳土 立江川 小・立江 護岸詳細設計業務.pdf」など）
+      const f = String(fname).replace(/\.[^.]+$/, '').replace(/^機密性[0-9０-９]+[｜|]/, '').replace(/一般公開/g, '').replace(/[（(]?特記仕様書[)）]?/g, '').replace(/^[\s　_\-]+|[\s　_\-]+$/g, '');
+      if (/業務|委託/.test(f)) v.gyomu = f;
+    }
+    if (!v.gyomu) { const t = [...S.pre, ...paras].slice(0, 8).find(t => /(業務|委託)(?:[\s　]*[（(][^）)]{1,14}[）)])*$/.test(cleanName(t)) && !/[。「」]|https?:|ＨＰ|HP/.test(t) && t.length <= 70 && !/^(委託業務|業務委託)?特記仕様書/.test(key(t))); if (t) v.gyomu = t; }
     v.gyomu = cleanName(v.gyomu);
 
     // 目的
-    const mok = find(/目的/);
+    const mok = S.sections.find(s => s.key.length <= 12 && /目的$/.test(s.key)) || S.sections.find(s => s.key.length <= 12 && /目的/.test(s.key));
     if (mok) v.mokuteki = mok.paras.filter(t => !markOf(t)).slice(0, 4).join('\n');
+    if (!v.mokuteki) { const g = S.sections.find(s => s.key.length <= 12 && /業務概要|業務の概要|概要/.test(s.key)); if (g) v.mokuteki = g.paras.filter(t => /^(本|当)(業務|委託)/.test(t)).slice(0, 2).join('\n'); }
     if (!v.mokuteki) v.mokuteki = lab('mokuteki', t => t.length > 10);
     if (!v.mokuteki) { const t = paras.find(t => /目的とする|目的である|目的として/.test(t)); if (t) v.mokuteki = stripMark(t.replace(ART, '').trim()).replace(/^(業務の?)?目的[\s　]*/, '').trim(); }
+    if (!v.mokuteki) { const t = S.sections.flatMap(s => s.paras).find(t => /^(本|当)(業務|委託)は/.test(t) && /(ものである|ものとする|目的とする)。$/.test(t)); if (t) v.mokuteki = t; }
+    v.mokuteki = v.mokuteki.replace(/([^。])\n/g, '$1');
 
     // 場所（「業務箇所：…」か、「業務の場所」の章の箇条書き）
     v.basho = lab('basho', t => !/のとおり$/.test(t));
@@ -536,7 +577,7 @@
       if (r) v.basho = v.basho ? `${v.basho}（${r}）` : r;
       break;
     }
-    if (v.basho) { const m = /([一-龥ぁ-んァ-ヶ]{1,6}?郡[一-龥ぁ-んァ-ヶ]{1,6}?[町村]|[一-龥ぁ-んァ-ヶ]{1,6}?[市区町村])/.exec(v.basho); if (m) v.shi = m[1]; }
+    if (v.basho || v.mokuteki) { const m = /([一-龥ぁ-んァ-ヶ]{1,6}?郡[一-龥ぁ-んァ-ヶ]{1,6}?[町村]|[一-龥ぁ-んァ-ヶ]{1,6}?市(?:[一-龥ぁ-んァ-ヶ]{1,4}?区)?|[一-龥ぁ-んァ-ヶ]{1,6}?[町村](?![一-龥]*地区))/.exec(v.basho || (/（([^）]{2,30})）/.exec(v.mokuteki) || ['', ''])[1]); if (m) v.shi = m[1]; }
 
     // 履行期間
     const setKikan = t => {
@@ -565,6 +606,9 @@
     const sm = /([^\s、。「」『』（）()・:：\d０-９]{1,12}?水系)/.exec(all);
     if (sm) v.suikei = sm[1].replace(/^.*?(?:の|、|二級河川|一級河川)/, '');
     if (!v.kasen) { const m = /(一級|二級|準用)河川[\s　]*([一-龥ぁ-んァ-ヶー]{1,10}?川)/.exec(all); if (m) { v.kyu = v.kyu || m[1]; v.kasen = m[2]; } }
+    if (!v.kasen) { const m = /([12１２])[\s　]*級[\s　]*河川[\s　]*([一-龥ぁ-んァ-ヶー]{1,10}?川)/.exec(all); if (m) { v.kyu = v.kyu || (/[1１]/.test(m[1]) ? '一級' : '二級'); v.kasen = m[2]; } }
+    if (!v.kasen) { const m = /(?:^|[\s　])([一-龥ぁ-んァ-ヶー]{1,8}川)(?=[\s　])/.exec(v.gyomu); if (m) v.kasen = m[1]; }
+    if (!v.kasen) { const m = /(?:^|[、。は「（\s　])([一-龥ぁ-んァ-ヶー]{1,8}?川)(?=（|において|における|の[左右]岸|[左右]岸|沿い)/.exec(v.mokuteki); if (m && !/河川$/.test(m[1])) v.kasen = m[1].replace(/^.*水系/, ''); }
     if (!v.kasen) { const m = /([一-龥ぁ-んァ-ヶー]{1,8}?川)(?:筋|水系|流域)/.exec(`${v.gyomu}\n${v.basho}\n${all}`); if (m) v.kasen = m[1]; }
 
     // 発注者（「発注者」とは○○をいう、○○県○○局・○○事務所、○○地方整備局、○○市）
@@ -583,7 +627,10 @@
       if ((m = /([一-龥]{1,4}[市町村])(?:長|が発注|役所|役場|委託契約|告示)/.exec(all))) return m[1];
       if ((m = /(?:^|[\s（(「、。・])([ぁ-ん]{2,4}県)([一-龥]{0,10}?(?:局|部|事務所))?/m.exec(all))) return m[1] + (m[2] || '');
       if (/本市|当市/.test(all) && /市$/.test(v.shi)) return v.shi;
-      return '';
+      const cnt = new Map();
+      for (const x of all.matchAll(/(?:^|[^一-龥])([一-龥]{2,3}[都道府県])/gm)) if (!/都道府|道府県/.test(x[1])) cnt.set(x[1], (cnt.get(x[1]) || 0) + 1);
+      const top = [...cnt].sort((a, b) => b[1] - a[1])[0];
+      return top && top[1] >= 2 ? top[0] : '';
     };
     v.hatchu = findHatchu();
     const pm = /^(.{1,4}?[都道府県])/.exec(v.hatchu);
@@ -600,6 +647,7 @@
       ...S.sections.filter(s => /業務内容|業務の内容|業務項目|作業内容|設計内容|委託内容|実施内容|調査内容|内容及び/.test(s.key)),
       ...S.sections.filter(s => /業務概要|業務の概要/.test(s.key)),
       ...S.sections.filter(s => /(設計|調査|検討|計画|点検)(業務)?$/.test(s.key) && s.key.length <= 20),
+      ...S.sections.filter(s => /(設計|調査|検討|点検)/.test(s.key) && s.key.length <= 30),
     ];
     const NOT_ITEM = /^(業務名称|業務名|委託名|件名|設計範囲|業務範囲|業務箇所|業務場所|履行場所|履行期間|業務期間|委託期間|河川名|発注者|業務番号)$/;
     for (const s of cands) {
@@ -931,7 +979,7 @@
       ls = textLines(m.pages.join('\n').split(/\r?\n/));
       if (ls.map(l => l.text).join('').length < 30) throw new Error('文字の情報が入っていない文書でした（スキャンしただけの文書など）');
     } else throw new Error('PDF か Word の特記仕様書を入れてください');
-    const v = parseSpec(ls);
+    const v = parseSpec(ls, file.name);
     state.spec = v;
     const got = [v.gyomu && '業務名', v.mokuteki && '目的', v.basho && '場所', v.to && '履行期間', v.items.length && `業務内容 ${v.items.length} 項目`, v.taiyo.length && `貸与資料 ${v.taiyo.length} 件`].filter(Boolean);
     setSlot('spec', got.length ? 'ok' : 'ng', `${file.name}（${got.length ? got.join('・') + ' を読み取りました' : '中身をうまく読み取れませんでした。2 で入れてください'}）`, !got.length);
@@ -1707,7 +1755,7 @@
   restoreTpl();
 
   // テスト用（画面の外から中身を確かめる）
-  window.__gk = { state, parseSpec, current, fillTemplate, get queue() { return queue; } };
+  window.__gk = { state, parseSpec, current, fillTemplate, pdfSpecLines, toParas, get queue() { return queue; } };
 })();
 </script>
 </body>

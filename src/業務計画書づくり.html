@@ -155,7 +155,7 @@
   </section>
 
   <footer>
-    v<span id="ver">1.0.5</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.0.6</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -567,6 +567,15 @@
         v.basho = ls.slice(0, 4).join('、') + (ls.length > 4 ? ' 他' : '');
       }
     }
+    // 場所の欄がないときは、目的の文から（「園瀬川（徳島市上八万町川西左岸側）において」「福井川における L=350m」）
+    if (!v.basho && v.mokuteki) {
+      const t = v.mokuteki.replace(/\n/g, '');
+      const river = r => r.replace(/^.*(水系|河川)/, '');
+      let m = /([一-龥ぁ-んァ-ヶー]{1,8}?川)[（(]([^）)]{2,40})[）)][\s　]*(?:において|における|の|に)/.exec(t);
+      if (m) v.basho = /[市町村]|地区|地先|地内/.test(m[2]) ? m[2] : `${river(m[1])}（${m[2]}）`;
+      else if ((m = /([一-龥ぁ-んァ-ヶー]{1,8}?川)における[\s　]*([LＬ][\s　]*[=＝][^、。]{2,30}?)(?:について|の区間|において|を|、)/.exec(t))) v.basho = `${river(m[1])} ${m[2].trim()}`;
+      else if ((m = /([一-龥ぁ-んァ-ヶー]{1,8}?川)の?[\s　]*([^、。\s]{1,10}?(?:地区|地先|地内))/.exec(t))) v.basho = river(m[1]) + m[2];
+    }
     // 対象区間（「No.5～No.18」など）
     const ku = all.split('\n');
     for (let i = 0; i < ku.length; i++) {
@@ -698,6 +707,20 @@
         raw.push({ text: body.replace(/。$/, ''), group: false, open: false });
       });
       v.taiyo = raw.map(r => r.text + (r.group && /業務(委託)?$/.test(r.text) ? '　報告書' : ''));
+    }
+    // 貸与資料の一覧がないときは、文の中の前の業務（「・過年度業務：○○業務」「「○○業務」において」）を候補にする
+    if (!v.taiyo.length) {
+      const names = [];
+      const add = n => {
+        n = n.trim().replace(/[\s　]+/g, ' ');
+        if (n.length >= 6 && /(業務|委託)(?:[（(][^）)]{1,8}[）)])?$/.test(n) && key(n) !== key(v.gyomu) && !names.some(x => key(x) === key(n))) names.push(n);
+      };
+      for (const t of paras) {
+        const m = /(?:過年度|既往|前回)の?(?:業務|委託|成果)[^：:]{0,6}[：:][\s　]*(.+)$/.exec(stripMark(t));
+        if (m) m[1].split(/[、，,]/).forEach(add);
+        for (const x of t.matchAll(/[「『]([^」』]{6,60}?(?:業務|委託)(?:[（(][^）)]{1,8}[）)])?)[」』]/g)) add(x[1]);
+      }
+      v.taiyo = names.slice(0, 6).map(n => n + '　報告書');
     }
 
     // 使う基準（適用仕様書・積算基準・「○○共通仕様書（○○県土木部策定）」など）

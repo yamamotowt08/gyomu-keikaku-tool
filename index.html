@@ -155,7 +155,7 @@
   </section>
 
   <footer>
-    v<span id="ver">1.0.3</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.0.4</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -780,7 +780,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             addr: get(/^住所/), tel: get(/^(電話|TEL)/i), fax: get(/^FAX/i) });
         }
         if (at(/^氏名$|^名前$/) >= 0) {
-          const col = { name: at(/^氏名$|^名前$/), dept: at(/^所属/), post: at(/^役職/), tel: at(/^(電話|TEL)/i), mail: at(/メール|e-?mail/i) };
+          const col = { name: at(/^氏名$|^名前$/), dept: at(/^所属/), post: at(/^役職/), tel: at(/^(電話|TEL)/i), mobile: at(/携帯|モバイル/), mail: at(/メール|e-?mail/i) };
           const qs = r.map((c, k) => /^資格/.test(key(c)) ? k : -1).filter(k => k >= 0);
           for (let j = i + 1; j < rows.length; j++) {
             const p = rows[j];
@@ -788,7 +788,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             const nm = p[col.name] || '';
             if (!nm || EMPTY_VAL.test(nm) || /^■/.test(nm)) continue;
             const g = k => { const s = k >= 0 ? p[k] || '' : ''; return EMPTY_VAL.test(s) ? '' : s.trim(); };
-            people.push({ name: nm.trim(), dept: g(col.dept), post: g(col.post), tel: g(col.tel), mail: g(col.mail), quals: qs.map(g).filter(Boolean) });
+            people.push({ name: nm.trim(), dept: g(col.dept), post: g(col.post), tel: g(col.tel), mobile: g(col.mobile), mail: g(col.mail), quals: qs.map(g).filter(Boolean) });
           }
         }
       }
@@ -1023,7 +1023,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   }
 
   async function loadAddr(file) {
-    const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array', cellDates: false });
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let wb;
+    if (extOf(file.name) === 'csv') {
+      // CSV は文字コードを見て読む（Excel で保存した CSV は Shift_JIS のことが多い）
+      let text;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { text = new TextDecoder('shift_jis').decode(buf); }
+      wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
+    } else wb = XLSX.read(buf, { type: 'array', cellDates: false });
     state.addr = readAddr(wb);
     roles = guessRoles(state.addr.people);
     setSlot('addr', 'ok', `${file.name}（${state.addr.people.length} 人${state.addr.co.name ? '・' + state.addr.co.name : ''}）`);
@@ -1410,6 +1417,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       else if (/^〒/.test(t) && hole(t) && co.addr) { setPText(p, `〒${N(co.zip).replace(/^〒/, '').trim()}　${co.addr}`.replace(/^〒　/, '')); done(); }
       else if (/^TEL：/.test(t) && /FAX/.test(t) && /x{3}/i.test(t) && co.tel) { setPText(p, `TEL：　${co.tel}／　FAX：　${co.fax || ''}`); done(); }
       else if (/管理技術者：[○〇]+$/.test(t) && v.mgr) { replaceInP(p, /[○〇]+$/, v.mgr.name); done(); }
+      // 「緊急時連絡番号：xxx-xxxx-xxxx（○○携帯）」：携帯があればそれを、なければ管理技術者の直通の電話
+      else if (/緊急時連絡番号/.test(t) && /[xX]{3}-[xX]{4}-[xX]{4}/.test(t) && v.mgr && (v.mgr.mobile || v.mgr.tel)) {
+        replaceInP(p, /[xX]{3}-[xX]{4}-[xX]{4}(（[○〇]*携帯）)?/, v.mgr.mobile ? `${v.mgr.mobile}（携帯）` : v.mgr.tel); done();
+      }
     }
 
     // ---- 5. 打合せ計画 ----
@@ -1653,14 +1664,24 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const co = v.co || {};
     const SLOT = /^[\s　]*[○〇]{2}[\s　]+[○〇]{2}[\s　]*$/;
     const deptOf = p => co.office && p.dept.startsWith(co.office) ? p.dept.slice(co.office.length).trim() : p.dept;
+    const PH = /[xX]{2,3}-[xX]{4}-[xX]{4}/;
+    // 「携帯 XXX-XXXX-XXXX」の行：携帯の番号があればそれを、なければ直通の電話（「TEL」に書きかえる）
+    const mobileLine = (q, p, hasTel) => {
+      if (p.mobile) return replaceInP(q, PH, p.mobile);
+      if (!hasTel && p.tel) return replaceInP(q, /携帯[\s　]*[xX]{2,3}-[xX]{4}-[xX]{4}/, `TEL  ${p.tel}`);
+      return 0;
+    };
     const person = (ps, p, withHead) => {
+      const hasTel = ps.some(q => /TEL/i.test(pText(q)));
       for (const q of ps) {
         const t = pText(q);
         if (SLOT.test(t)) n += replaceInP(q, /[○〇]{2}[\s　]+[○〇]{2}/, p.name);
+        else if (/携帯/.test(t) && PH.test(t)) n += mobileLine(q, p, hasTel);
         else if (/TEL/i.test(t) && p.tel) n += replaceInP(q, /[xX]{2,3}-[xX]{4}-[xX]{4}(（直通）)?/, p.tel);
         else if (/FAX/i.test(t) && co.fax) n += replaceInP(q, /[xX]{2,3}-[xX]{4}-[xX]{4}/, co.fax);
         else if (/e-?mail/i.test(t) && p.mail) n += replaceInP(q, /x{3,}\s*@[\w.\-]+/i, p.mail);
-        else if (withHead && /グループ[\s　]*[○〇]{2}チーム/.test(t) && p.dept) n += replaceInP(q, /^.*$/, deptOf(p));
+        else if (withHead && /グループ[\s　]*[○〇]{2}(チーム|事務所)/.test(t) && p.dept) n += replaceInP(q, /^.*$/, deptOf(p));
+        else if (withHead && /^[\s　]*[○〇]{2}事務所[\s　]*$/.test(t) && /\S+事務所/.test(p.dept)) n += replaceInP(q, /[○〇]{2}事務所/, /[^\s　]+事務所/.exec(deptOf(p))[0]);
       }
     };
     for (const tb of doc.getElementsByTagNameNS(W, 'txbxContent')) {
@@ -1669,9 +1690,24 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const all = ts.join('\n');
       const slots = ts.filter(t => SLOT.test(t)).length;
       if (/^[○〇]{4}/.test(ts[0] || '') || /x{4}\.jp/.test(all)) continue;     // 発注者の欄
-      if (/グループマネ[ジー]ャー[\s　]*[○〇]{2}[\s　]*[○〇]{2}/.test(all) && v.gm) for (const q of ps) n += replaceInP(q, /(グループマネ[ジー]ャー[\s　]*)[○〇]{2}[\s　]*[○〇]{2}/, `$1${v.gm.name}`);
+      if (/グループマネ[ジー]ャー[\s　]*[○〇]{2}[\s　]*[○〇]{2}/.test(all) && v.gm) {
+        const i = ts.findIndex(t => /グループマネ[ジー]ャー[\s　]*[○〇]{2}[\s　]*[○〇]{2}/.test(t));
+        n += replaceInP(ps[i], /(グループマネ[ジー]ャー[\s　]*)[○〇]{2}[\s　]*[○〇]{2}/, `$1${v.gm.name}`);
+        if (ps[i + 1] && /携帯/.test(ts[i + 1]) && PH.test(ts[i + 1])) n += mobileLine(ps[i + 1], v.gm, false);
+      }
+      // 「（緊急時連絡先）○○本社：○○○○ ○○○○ … TEL：xxx-xxxx-xxxx（○○）／緊急時連絡番号」は管理技術者
+      if (/緊急時連絡先/.test(all)) {
+        if (v.mgr) for (const q of ps) {
+          const t = pText(q);
+          if (/[○〇]{4}[\s　]+[○〇]{4}/.test(t)) n += replaceInP(q, /[○〇]{4}[\s　]+[○〇]{4}/, v.mgr.name);
+          else if (/グループ[\s　]*[○〇]{2}チーム/.test(t) && v.mgr.dept) n += replaceInP(q, /^(\s*).*$/, `$1${deptOf(v.mgr)}`);
+          else if (/TEL/i.test(t)) n += replaceInP(q, /[xX]{2,3}-[xX]{4}-[xX]{4}(（[○〇]*）)?/, v.mgr.mobile ? `${v.mgr.mobile}（携帯）` : v.mgr.tel);
+          else if (/FAX/i.test(t) && co.fax) n += replaceInP(q, PH, co.fax);
+        }
+        continue;
+      }
       if (/営業グループ/.test(all)) {
-        if (v.sales) { for (const q of ps) n += replaceInP(q, /(営業グループ[\s　]*)[○〇]{2}[\s　]+[○〇]{2}/, `$1${v.sales.name}`); person(ps, v.sales, false); }
+        if (v.sales) { for (const q of ps) n += replaceInP(q, /(営業グループ[\s　]*)[○〇]{2}[\s　]+[○〇]{2}/, `$1${v.sales.name}`); person(ps, v.sales, true); }
         continue;
       }
       if (/^管理技術者$/.test((ts[0] || '').trim())) { if (v.mgr) person(ps, v.mgr, false); continue; }

@@ -49,8 +49,10 @@ for k in ('fc-tool-v1', 'koutei-tool-v1', 'fc-koutei-view'):
 html = replace_once(html, '<script id="flowToolSrc" type="text/plain"></script>',
                     '<script id="flowToolSrc" type="text/plain">' + base64.b64encode(fk.encode('utf-8')).decode('ascii') + '</script>')
 
-# 労働基準監督署の一覧（厚生労働省の所在地一覧から）と、市町村の一覧（国土地理院の市区町村コード＋郡の名前）
-for sid, fname, empty in (('kantokuData', 'kantoku.json', '[]'), ('muniData', 'muni.json', '{}')):
+# 労働基準監督署の一覧（厚生労働省の所在地一覧から）、市町村の一覧（国土地理院の市区町村コード＋郡の名前）、
+# 警察署（警察庁）・消防本部（消防庁 全国消防便覧）・病院（厚生労働省 医療情報ネット＋地方厚生局）の一覧。作り方は tools/
+for sid, fname, empty in (('kantokuData', 'kantoku.json', '[]'), ('muniData', 'muni.json', '{}'), ('policeData', 'police.json', '[]'),
+                          ('fireData', 'fire.json', '[]'), ('hospData', 'hosp.json', '[]')):
     data = json.loads((HERE / 'vendor' / fname).read_text(encoding='utf-8'))
     old = f'<script id="{sid}" type="application/json" data-src="../vendor/{fname}">{empty}</script>'
     html = replace_once(html, old, old.replace(f'>{empty}<', '>' + json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + '<'))

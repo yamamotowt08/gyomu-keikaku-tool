@@ -21,6 +21,7 @@
     --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --input: #12161c; --ng: #ff8a80; --ok: #7ccf8e;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.7;
          font-family: "游ゴシック", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif; }
   main { max-width: 900px; margin: 0 auto; padding: 28px 16px 56px; }
@@ -90,6 +91,18 @@
   .people td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: middle; }
   .people td.q { color: var(--sub); font-size: .85rem; }
   .people select { width: 9.5em; padding: 4px 6px; }
+  .pick { position: relative; }
+  .pick summary { cursor: pointer; list-style: none; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--input); font-size: .86rem; min-width: 9.5em; }
+  .pick summary::-webkit-details-marker { display: none; }
+  .pick summary::after { content: " ▾"; color: var(--sub); }
+  .pick summary.none { color: var(--sub); }
+  .pick .opts { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+                padding: 8px 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); width: max-content; max-width: min(24em, 80vw); max-height: 60vh; overflow: auto; }
+  .pick .opts label { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; font-size: .88rem; }
+  .pick .opts input[type=checkbox] { margin-top: .35em; }
+  .pick .free { display: flex; gap: 6px; margin-top: 6px; }
+  .pick .free input { width: 12em; padding: 3px 8px; }
+  .pick .free button { padding: 3px 10px; font-weight: normal; }
   footer { margin-top: 8px; color: var(--sub); font-size: .85rem; }
   @media (max-width: 640px) {
     h1 { font-size: 1.4rem; }
@@ -160,7 +173,7 @@
       <h3>技術者</h3>
       <p class="hint" id="peopleHint">連絡先の Excel を入れると、ここに技術者が出ます。だれを何にするか選んでください。</p>
       <table class="people" id="people" hidden>
-        <thead><tr><th>名前</th><th>資格</th><th>この業務で</th></tr></thead>
+        <thead><tr><th>名前</th><th>資格</th><th>この業務で</th><th>担当分野</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -201,7 +214,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.2.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.2.1</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -315,6 +328,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   };
   const ROLE = { none: '―', mgr: '管理技術者', chk: '照査技術者', tan: '担当技術者', sales: '営業担当' };
   let roles = [];   // people と同じ順の役割
+  let fields = [], fieldsSet = [];   // people と同じ順の担当分野（選んだもの）と、自分で選んだか
+  const FIELD_BASE = ['業務の総括', '成果品の照査', '営業・連絡窓口'];
+  const defaultFields = r => ({ mgr: ['業務の総括'], chk: ['成果品の照査'], sales: ['営業・連絡窓口'] }[r] || []);
 
   function setSlot(kind, mark, text, ng) {
     $('m-' + kind).className = 'mark' + (mark ? ' ' + mark : '');
@@ -1234,6 +1250,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     } else wb = XLSX.read(buf, { type: 'array', cellDates: false });
     state.addr = readAddr(wb);
     roles = guessRoles(state.addr.people);
+    fields = roles.map(defaultFields); fieldsSet = roles.map(() => false);
     setSlot('addr', 'ok', `${file.name}（${state.addr.people.length} 人${state.addr.co.name ? '・' + state.addr.co.name : ''}）`);
     showPeople();
   }
@@ -1281,18 +1298,57 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     state.addr.people.forEach((p, i) => {
       const tr = document.createElement('tr');
       tr.innerHTML = `<td><b>${esc(p.name)}</b><br><span class="q">${esc(p.post || '')}</span></td><td class="q">${esc(p.quals.join('、') || '―')}</td>` +
-        `<td><select aria-label="${esc(p.name)}の役割">${Object.entries(ROLE).map(([k, s]) => `<option value="${k}"${roles[i] === k ? ' selected' : ''}>${s}</option>`).join('')}</select></td>`;
+        `<td><select aria-label="${esc(p.name)}の役割">${Object.entries(ROLE).map(([k, s]) => `<option value="${k}"${roles[i] === k ? ' selected' : ''}>${s}</option>`).join('')}</select></td>` +
+        `<td><details class="pick"><summary></summary><div class="opts"></div></details></td>`;
       tr.querySelector('select').addEventListener('change', e => {
         const val = e.target.value;
-        if (val === 'mgr' || val === 'chk') roles = roles.map((r, k) => (k !== i && r === val) ? 'none' : r);
+        if (val === 'mgr' || val === 'chk') roles = roles.map((r, k) => {
+          if (k === i || r !== val) return r;
+          if (!fieldsSet[k]) fields[k] = [];
+          return 'none';
+        });
         roles[i] = val;
+        if (!fieldsSet[i]) fields[i] = defaultFields(val);
         showPeople();
       });
+      fieldPick(tr.querySelector('.pick'), i);
       tb.appendChild(tr);
     });
     $('people').hidden = false;
     $('peopleHint').textContent = '連絡先の Excel から読み取った人です。管理技術者・照査技術者は、特記仕様書の資格（技術士・RCCM）がある人から選んでいます。ちがっていたら直してください。';
   }
+  // 担当分野を選ぶ欄（業務の総括・成果品の照査・業務の内容の項目から、いくつでも。ほかのことばも足せる）
+  function fieldPick(box, i) {
+    const sum = box.querySelector('summary'), opts = box.querySelector('.opts');
+    const show = () => { sum.textContent = fields[i].length ? fields[i].join('、') : '選ぶ'; sum.classList.toggle('none', !fields[i].length); };
+    const fill = () => {
+      const work = lines($('f-naiyo').value).filter(t => !isMeet(t));
+      const all = [...new Set([...FIELD_BASE, ...work, ...fields[i]])];
+      opts.innerHTML = all.map((t, k) => `<label><input type="checkbox" value="${esc(t)}"${fields[i].includes(t) ? ' checked' : ''}> ${esc(t)}</label>`).join('') +
+        `<div class="free"><input type="text" placeholder="ほかのことば（例：水理計算）" aria-label="担当分野を足す"><button type="button">足す</button></div>`;
+      opts.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', () => {
+        const order = all.filter(t => t === cb.value ? cb.checked : fields[i].includes(t));
+        fields[i] = order; fieldsSet[i] = true; show();
+      }));
+      const inp = opts.querySelector('.free input'), add = () => {
+        const t = inp.value.trim();
+        if (!t) return;
+        if (!fields[i].includes(t)) fields[i] = [...fields[i], t];
+        fieldsSet[i] = true; show(); fill();
+        opts.querySelector('.free input').focus();
+      };
+      opts.querySelector('.free button').addEventListener('click', add);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    };
+    box.addEventListener('toggle', () => {
+      if (!box.open) return;
+      document.querySelectorAll('.pick[open]').forEach(o => { if (o !== box) o.open = false; });
+      fill();
+    });
+    show();
+  }
+  document.addEventListener('click', e => { if (!e.target.closest('.pick')) document.querySelectorAll('.pick[open]').forEach(o => { o.open = false; }); });
+
   function refresh() {
     const any = state.tpl || state.spec || state.addr || state.map;
     $('form').hidden = !any; $('formEmpty').hidden = !!any;
@@ -1318,7 +1374,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     v.pref = pm ? pm[1] : sp.pref || '';
     const ad = state.addr || { co: {}, people: [] };
     v.co = ad.co;
-    const pick = r => ad.people.filter((p, i) => roles[i] === r);
+    const pick = r => ad.people.map((p, i) => Object.assign({}, p, { fields: fields[i] || [] })).filter((p, i) => roles[i] === r);
     v.mgr = pick('mgr')[0] || null; v.chk = pick('chk')[0] || null; v.tan = pick('tan'); v.sales = pick('sales')[0] || null;
     v.gm = ad.people.find(p => /グループマネ[ジー]ャー|ＧＭ|^GM$/.test(p.post)) || null;
     v.map = state.map;
@@ -1643,7 +1699,6 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           if (t) groups.push({ label: t, rows: [r] }); else if (groups.length) groups[groups.length - 1].rows.push(r);
         }
         const who = { 管理技術者: v.mgr ? [v.mgr] : [], 照査技術者: v.chk ? [v.chk] : [], 担当技術者: v.tan, 営業担当: v.sales ? [v.sales] : [] };
-        const field = { 管理技術者: '業務の総括', 照査技術者: '成果品の照査' };
         for (const g of groups) {
           const label = Object.keys(who).find(k => g.label.includes(k));
           if (!label) continue;
@@ -1656,7 +1711,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             if (ci.name >= 0) setCellLines(c[ci.name], [p.name]);
             if (ci.dept >= 0) setCellLines(c[ci.dept], [p.dept, p.post].filter(Boolean));
             if (ci.qual >= 0) setCellLines(c[ci.qual], p.quals);
-            if (ci.field >= 0 && field[label]) setCellLines(c[ci.field], [field[label]]);
+            if (ci.field >= 0 && p.fields && p.fields.length) setCellLines(c[ci.field], p.fields);
           });
         }
         done();

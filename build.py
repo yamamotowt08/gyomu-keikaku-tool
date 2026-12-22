@@ -39,6 +39,16 @@ cmaps = {p.stem: base64.b64encode(p.read_bytes()).decode('ascii')
 old = '<script id="cmapData" type="application/json" data-src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/">{}</script>'
 html = replace_once(html, old, old.replace('>{}<', '>' + json.dumps(cmaps) + '<'))
 
+# 前に作った「フローチャート・工程表作成ツール（フロー・工程表のみ）」を中に入れる。
+# 保存場所の名前を変えて、単体のツールで作ったものを上書きしないようにする（横家くん４ の元のファイルは変えない）
+fk = (HERE / 'vendor' / 'flow-koutei.html').read_text(encoding='utf-8')
+for k in ('fc-tool-v1', 'koutei-tool-v1', 'fc-koutei-view'):
+    if f'"{k}"' not in fk:
+        raise SystemExit(f'フローチャート・工程表作成ツールの保存場所 {k} が見つからない')
+    fk = fk.replace(f'"{k}"', f'"gk-{k}"')
+html = replace_once(html, '<script id="flowToolSrc" type="text/plain"></script>',
+                    '<script id="flowToolSrc" type="text/plain">' + base64.b64encode(fk.encode('utf-8')).decode('ascii') + '</script>')
+
 out = HERE / 'dist' / NAME
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding='utf-8')

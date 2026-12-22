@@ -66,6 +66,16 @@
   .inline input { flex: 1 1 10em; width: auto; }
   .inline input[type=number] { flex: 0 0 5em; }
   .kasen { display: grid; grid-template-columns: auto minmax(0, .6fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: center; font-size: .9rem; }
+  .check { display: inline-flex; gap: 6px; align-items: center; font-size: .92rem; }
+  .fk-preview { display: flex; gap: 14px; align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
+  .fk-flow { width: 210px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 4px; }
+  .fk-flow svg { width: 100%; height: auto; display: block; }
+  .fk-preview .status { flex: 1 1 14em; margin: 0; }
+  .fk-overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; }
+  .fk-overlay:not(.open) { visibility: hidden; pointer-events: none; left: -200vw; right: 200vw; }
+  .fk-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+  .fk-bar .grow { flex: 1 1 18em; color: var(--sub); font-size: .85rem; }
+  .fk-overlay iframe { flex: 1; border: 0; width: 100%; background: #fff; }
   .details { margin-top: 8px; font-size: .88rem; }
   .details > p { margin: 0 0 4px; color: var(--sub); }
   .details details { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; margin-top: 4px; background: var(--soft); }
@@ -157,7 +167,21 @@
   </section>
 
   <section class="card">
-    <h2><span class="num">3</span>業務計画書を作る</h2>
+    <h2><span class="num">3</span>フローチャートと工程表</h2>
+    <p class="hint">業務の内容と履行期間から、工程表とフローチャートの下書きを作り、業務計画書の「図－2 業務フローチャート」と「表－3 業務工程表」に入れます。
+      直すときは「直す」を押すと、前に作った「フローチャート・工程表作成ツール」の画面が開きます。</p>
+    <div class="row-btns">
+      <button type="button" id="fkOpen">フローチャートと工程表を直す</button>
+      <label class="check"><input type="checkbox" id="fkUse" checked> 業務計画書に入れる</label>
+    </div>
+    <div class="fk-preview" id="fkPreview" hidden>
+      <div class="fk-flow" id="fkFlow" aria-label="フローチャートの下書き"></div>
+      <p class="status" id="fkInfo"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">4</span>業務計画書を作る</h2>
     <p class="empty" id="makeEmpty">業務計画書のひな形（Word）を入れると、作れます。</p>
     <div class="row-btns" id="makeBtns" hidden>
       <button type="button" class="primary" id="make">業務計画書（Word）を作る</button>
@@ -165,8 +189,19 @@
     <p class="status" id="result" aria-live="polite"></p>
   </section>
 
+  <div class="fk-overlay" id="fkOverlay" aria-hidden="true">
+    <div class="fk-bar">
+      <b>フローチャート・工程表</b>
+      <span class="grow">工程表とフローチャートを直したら「業務計画書に入れる」を押してください（工程表を直したら、工程表の画面の「フローチャートに反映」も）。</span>
+      <button type="button" class="link" id="fkRedo">業務の内容から作り直す</button>
+      <button type="button" class="primary" id="fkApply">業務計画書に入れる</button>
+      <button type="button" id="fkClose">閉じる</button>
+    </div>
+    <iframe id="fkFrame" title="フローチャート・工程表作成ツール"></iframe>
+  </div>
+
   <footer>
-    v<span id="ver">1.1.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.2.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
   </footer>
 </main>
 
@@ -174,6 +209,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script id="pdfWorkerSrc" type="text/plain" data-src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<!-- 前に作った「フローチャート・工程表作成ツール（フロー・工程表のみ）」（build.py が中身を入れる） -->
+<script id="flowToolSrc" type="text/plain"></script>
 <script id="cmapData" type="application/json" data-src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/">{}</script>
 <script>
 (() => {
@@ -1136,6 +1173,7 @@
     put('f-hatchu', v.hatchu); put('f-from', v.from); put('f-to', v.to); put('f-chukan', v.chukan);
     put('f-taiyo', v.taiyo.join('\n'));
     showDetails();
+    fkLater();
   }
   // 業務の内容の項目ごとに、特記仕様書から抜き出した中身を見せる
   const DETAIL_LABEL = [['work', '作業内容'], ['cond', '条件'], ['qty', '数量'], ['note', '留意事項']];
@@ -1475,6 +1513,31 @@
       }
     }
 
+    // ---- 2.1 業務フロー（図－2）：フローチャート・工程表作成ツールのフローチャートを Word の図形で ----
+    if (v.fk && v.fk.xml) {
+      const cap = top().find(p => /業務フロー/.test(pText(p)) && [...p.getElementsByTagNameNS(W, 'instrText')].some(i => /SEQ/.test(i.textContent)));
+      if (cap) {
+        let p = null;
+        for (let n = cap.previousSibling; n; n = n.previousSibling) {
+          if (n.nodeType !== 1) continue;
+          if (n.localName === 'p' && (n.getElementsByTagNameNS(W, 'drawing').length || n.getElementsByTagNameNS(W, 'pict').length)) { p = n; break; }
+          if (n.localName !== 'p' || pText(n).trim()) break;
+        }
+        const run = flowDrawing(doc, v.fk.xml);
+        if (run) {
+          if (!p) { p = doc.createElementNS(W, 'w:p'); body.insertBefore(p, cap); }
+          for (const c of [...p.childNodes]) if (c.nodeType === 1 && !/^(pPr|bookmarkStart|bookmarkEnd)$/.test(c.localName)) p.removeChild(c);
+          let ppr = child(p, 'pPr');
+          if (!ppr) { ppr = doc.createElementNS(W, 'w:pPr'); p.insertBefore(ppr, p.firstChild); }
+          let jc = child(ppr, 'jc');
+          if (!jc) { jc = doc.createElementNS(W, 'w:jc'); ppr.insertBefore(jc, child(ppr, 'rPr') || null); }
+          jc.setAttributeNS(W, 'w:val', 'center');
+          p.appendChild(run);
+          done();
+        }
+      }
+    }
+
     // ---- 3. 業務工程 ----
     {
       const p = top().find(p => /^履行期間：（自）/.test(pText(p).trim()));
@@ -1559,6 +1622,22 @@
         }
       }
       // 業務内容の表の「打合せ・協議」の備考は上で入れた
+    }
+
+    // 打合せ・照査の予定日（フローチャート・工程表作成ツールの工程表から）
+    if (v.fk) {
+      const dates = re => v.fk.items.filter(i => re.test(i.name)).flatMap(i => i.pers).map(p => p.s).sort((x, y) => x - y);
+      const rd = n => { const d = dayYMD(n); return `R${d.y - 2018}.${d.m}.${d.d}`; };
+      const fillDates = (tbl, list) => {
+        const i = headIdx(tbl, /予定/);
+        if (i < 0 || !list.length) return;
+        rows(tbl).slice(1).forEach((r, k) => { const c = cells(r)[i]; if (c && list[k] != null) setCellLines(c, [rd(list[k])]); });
+        done();
+      };
+      const t5 = tbls().find(t => headIdx(t, /段階/) >= 0 && headIdx(t, /打合せ内容/) >= 0);
+      if (t5) fillDates(t5, dates(/打合せ|協議/));
+      const t6 = tbls().find(t => headIdx(t, /段階/) >= 0 && headIdx(t, /照査内容/) >= 0);
+      if (t6) fillDates(t6, dates(/照査/));
     }
 
     // ---- 7. 成果品 ----
@@ -1706,36 +1785,139 @@
     return node;
   }
 
-  // 業務工程表（月の欄だけ。線は Word で引く）
+  // 業務工程表：月・旬（上・中・下）の表。フローチャート・工程表作成ツールの期間があれば、旬のますを塗ってバーにする
+  // （1～3 日の照査・打合せは ●）。なければ月の欄だけ（線は Word で引く）
   function scheduleTable(doc, v, workItems) {
-    const today = new Date();
-    const a = (v.from && parseDate(v.from)) || parseDate(v.nengetsu) || { y: today.getFullYear(), m: today.getMonth() + 1 };
-    const b = parseDate(v.to);
-    if (!b) return null;
+    let rowsT, from, to;
+    if (v.fk && v.fk.items.some(i => i.pers.length)) {
+      rowsT = v.fk.items;
+      const ps = rowsT.flatMap(i => i.pers);
+      from = dayYMD(Math.min(...ps.map(p => p.s))); to = dayYMD(Math.max(...ps.map(p => p.e)));
+    } else {
+      const today = new Date();
+      from = (v.from && parseDate(v.from)) || parseDate(v.nengetsu) || { y: today.getFullYear(), m: today.getMonth() + 1 };
+      to = parseDate(v.to);
+      if (!to) return null;
+      rowsT = [...workItems.map((it, k) => ({ name: `${k + 1}.${it.title}`, days: '', note: '', pers: [] })), { name: '打合せ・協議', days: '', note: '', pers: [] }];
+    }
     const months = [];
-    let y = a.y, m = a.m;
-    while ((y < b.y || (y === b.y && m <= b.m)) && months.length < 36) {
+    let y = from.y, m = from.m;
+    while ((y < to.y || (y === to.y && m <= to.m)) && months.length < 36) {
       months.push({ y, m });
       if (++m > 12) { m = 1; y++; }
     }
     if (!months.length) return null;
-    const total = 9070, first = 2700, mw = Math.floor((total - first) / months.length);
-    const rowsT = [...workItems.map((it, k) => `${k + 1}.${it.title}`), '打合せ・協議'];
+    const wName = 2500, wDays = 480, wNote = 1150, cw = Math.max(60, Math.floor((9070 - wName - wDays - wNote) / (months.length * 3)));
     const years = [];
     for (const mo of months) { const l = years[years.length - 1]; if (l && l.y === mo.y) l.n++; else years.push({ y: mo.y, n: 1 }); }
     const nen = y => y >= 2019 ? `令和${y - 2018}年` : `${y}年`;
-    const P = (t, jc = 'center') => `<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jc}"/><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:pPr>${t ? `<w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>` : ''}</w:p>`;
-    const shade = '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>';
-    const TC = (w, t, extra = '', jc) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${extra}<w:vAlign w:val="center"/></w:tcPr>${P(t, jc)}</w:tc>`;
-    let x = `<w:tbl xmlns:w="${W}"><w:tblPr><w:tblW w:w="${first + mw * months.length}" w:type="dxa"/><w:jc w:val="center"/>` +
-      `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('')}</w:tblBorders>` +
-      `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr>` +
-      `<w:tblGrid><w:gridCol w:w="${first}"/>${months.map(() => `<w:gridCol w:w="${mw}"/>`).join('')}</w:tblGrid>`;
-    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${TC(first, '項　目', `<w:vMerge w:val="restart"/>${shade}`)}${years.map(y => TC(mw * y.n, nen(y.y), `${y.n > 1 ? `<w:gridSpan w:val="${y.n}"/>` : ''}${shade}`)).join('')}</w:tr>`;
-    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${TC(first, '', `<w:vMerge/>${shade}`)}${months.map(mo => TC(mw, `${mo.m}月`, shade)).join('')}</w:tr>`;
-    for (const t of rowsT) x += `<w:tr><w:trPr><w:trHeight w:val="454"/></w:trPr>${TC(first, t, '', 'left')}${months.map(() => TC(mw, '')).join('')}</w:tr>`;
+    const R = (t, sz) => t ? `<w:r><w:rPr><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>` : '';
+    const P = (t, jc = 'center', sz = 16) => `<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${jc}"/><w:rPr><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:pPr>${R(t, sz)}</w:p>`;
+    const BAR = '<w:p><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="000000"/><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="100" w:lineRule="exact"/><w:rPr><w:sz w:val="8"/><w:szCs w:val="8"/></w:rPr></w:pPr></w:p>';
+    const gray = '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>';
+    const bd = (kind) => `<w:tcBorders><w:left w:val="${kind}" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>`;
+    const mar = '<w:tcMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tcMar>';
+    const TC = (w, inner, pr = '') => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${pr}<w:vAlign w:val="center"/></w:tcPr>${inner}</w:tc>`;
+    // 旬のはじめと終わりの日
+    const ten = (mo, j) => [dayNum({ y: mo.y, m: mo.m, d: [1, 11, 21][j] }), j < 2 ? dayNum({ y: mo.y, m: mo.m, d: [10, 20][j] }) : Date.UTC(mo.y, mo.m, 1) / 864e5 - 1];
+    const width = wName + wDays + wNote + cw * months.length * 3;
+    let x = `<w:tbl xmlns:w="${W}"><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:jc w:val="center"/>` +
+      `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH'].map(k => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('')}<w:insideV w:val="nil"/></w:tblBorders>` +
+      `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr>` +
+      `<w:tblGrid><w:gridCol w:w="${wName}"/><w:gridCol w:w="${wDays}"/>${months.map(() => `<w:gridCol w:w="${cw}"/>`.repeat(3)).join('')}<w:gridCol w:w="${wNote}"/></w:tblGrid>`;
+    const head = (label, first) => [TC(wName, first ? P(label) : P(''), `${first ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>'}${gray}${mar}`),
+      TC(wDays, first ? P('日数') : P(''), `${first ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>'}${bd('single')}${gray}`)];
+    const tail = first => TC(wNote, first ? P('備　考') : P(''), `${first ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>'}${bd('single')}${gray}${mar}`);
+    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${head('工　種', true).join('')}${years.map(yy => TC(cw * 3 * yy.n, P(nen(yy.y)), `<w:gridSpan w:val="${3 * yy.n}"/>${bd('single')}${gray}`)).join('')}${tail(true)}</w:tr>`;
+    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${head('', false).join('')}${months.map(mo => TC(cw * 3, P(cw * 3 >= 420 ? `${mo.m}月` : `${mo.m}`), `<w:gridSpan w:val="3"/>${bd('single')}${gray}`)).join('')}${tail(false)}</w:tr>`;
+    x += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${head('', false).join('')}${months.map(() => ['上', '中', '下'].map((t, j) => TC(cw, P(t, 'center', 12), `${bd(j ? 'dotted' : 'single')}${gray}`)).join('')).join('')}${tail(false)}</w:tr>`;
+    for (const it of rowsT) {
+      const long = it.pers.filter(p => p.e - p.s + 1 > 3), short = it.pers.filter(p => p.e - p.s + 1 <= 3);
+      const chart = months.map(mo => [0, 1, 2].map(j => {
+        const [d0, d1] = ten(mo, j);
+        const inner = long.some(p => p.s <= d1 && p.e >= d0) ? BAR : short.some(p => p.s >= d0 && p.s <= d1) ? P('●', 'center', 12) : P('');
+        return TC(cw, inner, bd(j ? 'dotted' : 'single'));
+      }).join('')).join('');
+      x += `<w:tr><w:trPr><w:trHeight w:val="397"/></w:trPr>${TC(wName, P(it.name, 'left'), mar)}${TC(wDays, P(it.days ? String(it.days) : ''), bd('single'))}${chart}${TC(wNote, P(it.note || '', 'left', 14), `${bd('single')}${mar}`)}</w:tr>`;
+    }
     x += '</w:tbl>';
     return doc.importNode(parseXml(x).documentElement, true);
+  }
+
+  // フローチャート・工程表作成ツールのフローチャート（PowerPoint の図形）を、Word の図形のまとまりにする（Word で直せる）
+  const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main', NS_PML = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+  const NS_WPS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape', NS_WPG = 'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup';
+  const NS_MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006', NS_WPD = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+  function flowDrawing(doc, xml) {
+    const sd = parseXml(xml);
+    const tree = sd.getElementsByTagNameNS(NS_PML, 'spTree')[0];
+    if (!tree) return null;
+    const els = n => n ? [...n.childNodes].filter(c => c.nodeType === 1) : [];
+    const el = (n, ns, name) => els(n).find(c => c.namespaceURI === ns && c.localName === name) || null;
+    const ser = n => new XMLSerializer().serializeToString(n);
+    const SHAPES = ['sp', 'cxnSp', 'grpSp'];
+    const tops = els(tree).filter(n => n.namespaceURI === NS_PML && SHAPES.includes(n.localName));
+    // 図形がある範囲だけにする
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of tops) {
+      const xf = el(el(n, NS_PML, n.localName === 'grpSp' ? 'grpSpPr' : 'spPr'), NS_A, 'xfrm');
+      const off = el(xf, NS_A, 'off'), ext = el(xf, NS_A, 'ext');
+      if (!off || !ext) continue;
+      const x = +off.getAttribute('x'), y = +off.getAttribute('y');
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + +ext.getAttribute('cx')); y1 = Math.max(y1, y + +ext.getAttribute('cy'));
+    }
+    if (!isFinite(x0)) return null;
+    const pad = 76200;
+    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    const gw = x1 - x0, gh = y1 - y0;
+    const k = Math.min(1, 5759450 / gw, 6480000 / gh);     // 文字の幅（16 cm）・縦 18 cm に入るように（字も同じだけ小さく。見出しと同じページに入る大きさ）
+    let id = Math.max(0, ...[...doc.getElementsByTagName('*')].filter(e => e.localName === 'docPr' || e.localName === 'cNvPr').map(e => +e.getAttribute('id') || 0)) + 1;
+    const docId = id++;
+    const runs = p => els(p).map(r => {
+      if (r.localName === 'br') return '<w:r><w:br/></w:r>';
+      if (r.localName !== 'r' && r.localName !== 'fld') return '';
+      const rp = el(r, NS_A, 'rPr'), t = (el(r, NS_A, 't') || { textContent: '' }).textContent;
+      const sz = rp && rp.getAttribute('sz') ? Math.max(8, Math.round(+rp.getAttribute('sz') * k / 50)) : 0;
+      const clr = el(el(rp, NS_A, 'solidFill'), NS_A, 'srgbClr');
+      const fnt = el(rp, NS_A, 'ea') || el(rp, NS_A, 'latin');
+      const f = fnt ? esc(fnt.getAttribute('typeface')) : '';
+      return `<w:r><w:rPr>${f ? `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}"/>` : ''}${rp && rp.getAttribute('b') === '1' ? '<w:b/>' : ''}` +
+        `${clr ? `<w:color w:val="${clr.getAttribute('val')}"/>` : ''}${sz ? `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>` : ''}</w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+    }).join('');
+    const paras = tx => els(tx).filter(n => n.localName === 'p').map(p => {
+      const pp = el(p, NS_A, 'pPr');
+      const jc = { ctr: 'center', r: 'right', just: 'both', dist: 'distribute' }[pp ? pp.getAttribute('algn') : ''] || 'left';
+      const sp = el(el(pp, NS_A, 'lnSpc'), NS_A, 'spcPts');
+      const line = sp ? Math.round(+sp.getAttribute('val') * k / 5) : 0;
+      return `<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" ${line ? `w:line="${line}" w:lineRule="exact"` : 'w:line="240" w:lineRule="auto"'}/>` +
+        `<w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="${jc}"/></w:pPr>${runs(p)}</w:p>`;
+    }).join('') || '<w:p/>';
+    const conv = n => {
+      if (n.namespaceURI !== NS_PML || !SHAPES.includes(n.localName)) return '';
+      if (n.localName === 'grpSp')
+        return `<wpg:grpSp><wpg:cNvPr id="${id++}" name=""/><wpg:cNvGrpSpPr/><wpg:grpSpPr>${els(el(n, NS_PML, 'grpSpPr')).map(ser).join('')}</wpg:grpSpPr>${els(n).map(conv).join('')}</wpg:grpSp>`;
+      const nv = n.getElementsByTagNameNS(NS_PML, 'cNvPr')[0], cs = n.getElementsByTagNameNS(NS_PML, 'cNvSpPr')[0];
+      const sp = el(n, NS_PML, 'spPr'), st = el(n, NS_PML, 'style'), tx = el(n, NS_PML, 'txBody');
+      let x = `<wps:wsp><wps:cNvPr id="${id++}" name="${esc(nv ? nv.getAttribute('name') || '' : '')}"/>` +
+        (n.localName === 'cxnSp' ? '<wps:cNvCnPr/>' : cs && cs.getAttribute('txBox') === '1' ? '<wps:cNvSpPr txBox="1"/>' : '<wps:cNvSpPr/>') +
+        `<wps:spPr>${els(sp).map(ser).join('')}</wps:spPr>${st ? `<wps:style>${els(st).map(ser).join('')}</wps:style>` : ''}`;
+      if (tx) {
+        const bp = el(tx, NS_A, 'bodyPr');
+        const at = bp ? [...bp.attributes].filter(a => !/^xmlns/.test(a.name)).map(a => ` ${a.name}="${esc(a.value)}"`).join('') : '';
+        x += `<wps:txbx><w:txbxContent>${paras(tx)}</w:txbxContent></wps:txbx><wps:bodyPr${at}>${els(bp).map(ser).join('')}</wps:bodyPr>`;
+      } else x += '<wps:bodyPr/>';
+      return x + '</wps:wsp>';
+    };
+    const cx = Math.round(gw * k), cy = Math.round(gh * k);
+    const x = `<w:r xmlns:w="${W}" xmlns:a="${NS_A}" xmlns:wp="${NS_WPD}" xmlns:wpg="${NS_WPG}" xmlns:wps="${NS_WPS}" xmlns:mc="${NS_MC}">` +
+      `<mc:AlternateContent><mc:Choice Requires="wpg"><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
+      `<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${docId}" name="業務フローチャート"/><wp:cNvGraphicFramePr/>` +
+      `<a:graphic><a:graphicData uri="${NS_WPG}"><wpg:wgp><wpg:cNvGrpSpPr/>` +
+      `<wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/><a:chOff x="${x0}" y="${y0}"/><a:chExt cx="${gw}" cy="${gh}"/></a:xfrm></wpg:grpSpPr>` +
+      `${tops.map(conv).join('')}</wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice></mc:AlternateContent></w:r>`;
+    const r = parseXml(x);
+    if (r.getElementsByTagName('parsererror').length) { console.error(new XMLSerializer().serializeToString(r).slice(0, 500)); return null; }
+    return doc.importNode(r.documentElement, true);
   }
 
   // 位置図を段落に入れる（文字の幅いっぱい、縦は 20 cm まで）
@@ -1850,6 +2032,123 @@
     return n;
   }
 
+  // =====================================================================
+  //  フローチャート・工程表（前に作った「フローチャート・工程表作成ツール」を中で開いて使う）
+  // =====================================================================
+  const FK_KEYS = ['gk-fc-tool-v1', 'gk-koutei-tool-v1', 'gk-fc-koutei-view'];   // 中のツールの保存場所（単体のツールとは別）
+  const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+  const fk = { win: null, loading: null, result: null, edited: false, timer: 0 };
+  const dayNum = p => Date.UTC(p.y, p.m - 1, p.d || 1) / 864e5;
+  const dayStr = n => { const t = new Date(n * 864e5); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`; };
+  const dayYMD = n => { const t = new Date(n * 864e5); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; };
+
+  // 中のツールを読み込む（fresh：前に直した分を消して白紙から）
+  function fkLoad(fresh) {
+    if (fresh) { try { FK_KEYS.forEach(k => localStorage.removeItem(k)); } catch (e) { } fk.win = null; fk.loading = null; }
+    if (fk.loading) return fk.loading;
+    const b64 = $('flowToolSrc').textContent.replace(/\s+/g, '');
+    if (!b64) return Promise.reject(new Error('フローチャート・工程表作成ツールが入っていません'));
+    const src = new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+    const frame = $('fkFrame');
+    fk.loading = new Promise((resolve, reject) => {
+      frame.onload = () => {
+        const w = frame.contentWindow;
+        try { if (typeof w.eval('exportToFlow') !== 'function') throw new Error(); fk.win = w; resolve(w); }
+        catch (e) { reject(new Error('フローチャート・工程表作成ツールを開けませんでした')); }
+      };
+      if (frame.src) URL.revokeObjectURL(frame.src);
+      frame.src = URL.createObjectURL(new Blob([src], { type: 'text/html' }));
+    });
+    return fk.loading;
+  }
+
+  // 業務の内容・履行期間・打合せの回数から、工程表の行を作る（照査・打合せは、その日に行っている作業のすぐ下に入れる）
+  function fkPlan(v) {
+    const today = new Date();
+    const pa = parseDate(v.from) || parseDate(v.nengetsu) || { y: today.getFullYear(), m: today.getMonth() + 1, d: today.getDate() };
+    const pb = parseDate(v.to);
+    const a = dayNum({ ...pa, d: pa.d || 1 });
+    let b = pb ? dayNum({ ...pb, d: pb.d || new Date(Date.UTC(pb.y, pb.m, 0)).getUTCDate() }) : a + 150;
+    if (b < a + 30) b = a + 60;
+    const work = v.items.filter(i => !isMeet(i.title) && !isCheck(i.title));
+    const wt = it => isPlan(it.title) || /踏査|資料収集|資料整理/.test(it.title) ? 1 : isReport(it.title) ? 1.2 : 2 + Math.min(3, ((it.detail && it.detail.work.length) || 0) / 2);
+    const total = work.reduce((x, i) => x + wt(i), 0) || 1;
+    const end = b - 5;                       // 最後の 5 日は納品の準備
+    let cur = a;
+    const tasks = work.map((it, k) => {
+      const len = Math.max(3, Math.round((end - a + 1) * wt(it) / total));
+      const s0 = Math.min(cur, end), e0 = k === work.length - 1 ? end : Math.min(end, s0 + len - 1);
+      cur = e0 + 1;
+      return { name: `${k + 1}.${it.title}`, s: s0, e: e0 };
+    });
+    const notes = [];
+    if (tasks.length) {
+      const at = f => tasks[Math.min(tasks.length - 1, Math.max(0, Math.round(f * (tasks.length - 1))))].e;
+      [tasks[0].e, at(1 / 3), at(2 / 3), b - 7].filter((x, i, arr) => arr.indexOf(x) === i)
+        .forEach((d, i) => notes.push({ name: `照査${CIRC[i]}`, s: d }));
+      const n = v.chukan === null ? 1 : v.chukan, m0 = a + 7, m1 = b - 3;
+      const ms = [m0, ...Array.from({ length: n }, (_, i) => Math.round(m0 + (m1 - m0) * (i + 1) / (n + 1))), m1];
+      ms.forEach((d, i) => notes.push({ name: `打合せ${CIRC[i] || i + 1}`, s: d, d: 1 }));
+    }
+    const rows = [];
+    tasks.forEach((t, k) => {
+      rows.push({ name: t.name, s: dayStr(t.s), e: dayStr(t.e) });
+      const next = tasks[k + 1];
+      notes.filter(nt => (k === 0 || nt.s >= t.s) && (!next || nt.s < next.s)).sort((x, y) => x.s - y.s)
+        .forEach(nt => rows.push(Object.assign({ name: nt.name, s: dayStr(nt.s), lv: '1' }, nt.d ? { d: String(nt.d) } : {})));
+    });
+    return { head: { project: v.gyomu }, rows };
+  }
+  async function fkFill(v) {
+    const w = await fkLoad(true);
+    w.__gkPlan = fkPlan(v);
+    w.eval("sched = normalizeSched(window.__gkPlan); savePlan(); fillFields(); renderTasks(); planUpdate(); exportToFlow(true); update();");
+    return w;
+  }
+  // 中のツールから、フローチャート（PowerPoint の図形）と工程表（作業ごとの期間）を受け取る
+  function fkTake(w) {
+    w.eval('update(); planUpdate();');
+    const L = w.eval('state.L');
+    const R = w.eval('computePlan()');
+    if (!L || !L.nodes || !L.nodes.length) throw new Error('フローチャートが空です');
+    const items = R.items.map(it => ({ name: String(it.name), days: it.days, note: String(it.note || ''), pers: [] }));
+    for (const p of R.pers) if (p.hasOrig && items[p.item]) items[p.item].pers.push({ s: p.s, e: p.e });
+    return {
+      xml: String(w.eval('slideXml(state.L, state.st, FONTS[state.o.font][0])')),
+      svg: String(w.eval('svgOf(state.L, state.st, true)')),
+      items, errors: R.errors.map(e => String(e.text)),
+    };
+  }
+  function fkShow() {
+    const r = fk.result;
+    $('fkPreview').hidden = !r;
+    if (!r) return;
+    $('fkFlow').innerHTML = r.svg.replace(/^[\s\S]*?(<svg)/, '$1');
+    const sv = $('fkFlow').querySelector('svg');
+    if (sv && !sv.getAttribute('viewBox')) sv.setAttribute('viewBox', `0 0 ${parseFloat(sv.getAttribute('width')) || 540} ${parseFloat(sv.getAttribute('height')) || 780}`);
+    const ps = r.items.flatMap(i => i.pers);
+    const span = ps.length ? `${wareki(dayYMD(Math.min(...ps.map(p => p.s))).y, dayYMD(Math.min(...ps.map(p => p.s))).m)}〜${wareki(dayYMD(Math.max(...ps.map(p => p.e))).y, dayYMD(Math.max(...ps.map(p => p.e))).m)}` : '';
+    $('fkInfo').textContent = `${fk.edited ? '直したもの' : '業務の内容から作った下書き'}を入れます。\n工程表：${r.items.length} 行（${span}）` +
+      (r.errors.length ? `\n工程表に直す所があります：${r.errors[0]}` : '') +
+      (fk.edited ? '\n業務の内容を変えたときは、「直す」の画面の「業務の内容から作り直す」を押してください。' : '');
+  }
+  async function fkDraft() {
+    if (!state.spec && !lines($('f-naiyo').value).length) return null;
+    const v = current();
+    if (!v.items.length) return null;
+    try { fk.result = fkTake(await fkFill(v)); fk.edited = false; }
+    catch (e) { console.error(e); fk.result = null; $('fkInfo').textContent = 'フローチャートと工程表を作れませんでした：' + (e.message || e); $('fkPreview').hidden = false; return null; }
+    fkShow();
+    return fk.result;
+  }
+  function fkLater() {
+    if (fk.edited) return;
+    clearTimeout(fk.timer);
+    fk.timer = setTimeout(() => { fkDraft(); }, 900);
+  }
+  function fkOpenView() { $('fkOverlay').classList.add('open'); $('fkOverlay').setAttribute('aria-hidden', 'false'); }
+  function fkCloseView() { $('fkOverlay').classList.remove('open'); $('fkOverlay').setAttribute('aria-hidden', 'true'); }
+
   // ---------- 作る ----------
   function download(blob, name) {
     const a = document.createElement('a');
@@ -1862,11 +2161,12 @@
     const v = current();
     setResult('作っています…');
     try {
+      if ($('fkUse').checked) { if (!fk.result || (!fk.edited && fk.timer)) { clearTimeout(fk.timer); fk.timer = 0; await fkDraft(); } v.fk = fk.result; }
       const r = await fillTemplate(v);
       const nm = `業務計画書_${(v.gyomu || '新しい業務').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)}.docx`;
       download(r.blob, nm);
       setResult(`「${nm}」を作りました（${r.filled} か所 入れました）。` +
-        (r.left ? `\nまだ「○○」のままの所が ${r.left} か所あります。Word で「○○」を検索して、書き足してください（業務フローの図・実施方針の本文など）。` : '') +
+        (r.left ? `\nまだ「○○」のままの所が ${r.left} か所あります。Word で「○○」を検索して、書き足してください（${v.fk ? '' : '業務フローの図・'}実施方針の本文・クリティカルポイントなど）。` : '') +
         '\nWord で開くと「フィールドを更新しますか」と出るので「はい」を押してください（目次と図表の番号がそろいます）。');
     } catch (e) {
       console.error(e);
@@ -1906,6 +2206,22 @@
     addFiles([...e.dataTransfer.files], li ? li.dataset.kind : undefined);
   });
   $('make').addEventListener('click', make);
+  $('fkOpen').addEventListener('click', async () => {
+    fkOpenView();
+    try { if (!fk.win) { if (!(await fkDraft())) await fkLoad(false); } fk.win.eval("setView('plan')"); }
+    catch (e) { console.error(e); }
+  });
+  $('fkClose').addEventListener('click', fkCloseView);
+  $('fkApply').addEventListener('click', () => {
+    try { fk.result = fkTake(fk.win); fk.edited = true; fkShow(); fkCloseView(); }
+    catch (e) { alert('業務計画書に入れられませんでした：' + (e.message || e)); }
+  });
+  $('fkRedo').addEventListener('click', async () => {
+    if (!confirm('直した所を消して、業務の内容から作り直しますか？')) return;
+    await fkDraft();
+    try { fk.win.eval("setView('plan')"); } catch (e) { }
+  });
+  for (const id of ['f-gyomu', 'f-naiyo', 'f-from', 'f-to', 'f-chukan', 'f-nengetsu']) $(id).addEventListener('input', fkLater);
   $('f-naiyo').addEventListener('input', showDetails);
   window.addEventListener('error', e => setStatus('うまく動かない所がありました：' + (e.message || ''), true));
   window.addEventListener('unhandledrejection', e => setStatus('うまく動かない所がありました：' + ((e.reason && e.reason.message) || e.reason || ''), true));

@@ -241,7 +241,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.3.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.3.1</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの警察署・消防署・病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
   </footer>
 </main>
@@ -2513,24 +2513,29 @@
     }
     return null;
   }
-  // 近くの警察・消防・病院（OpenStreetMap の地名検索 Nominatim。1 秒に 1 回までの決まりなので、間をあけて 3 回聞く）
-  async function nominatim(lat, lon) {
-    const dy = 0.1, dx = 0.1 / Math.cos(lat * Math.PI / 180);   // まわり約 11 km
-    const vb = [lon - dx, lat + dy, lon + dx, lat - dy].map(x => x.toFixed(5)).join(',');
+  // 近くの警察・消防・病院（OpenStreetMap の地名検索 Nominatim。1 秒に 1 回までの決まりなので、間をあけて 1 つずつ聞く）
+  //   d：さがす範囲（緯度で ±d 度。0.1 度 ≒ 11 km）
+  let nomLast = 0;
+  async function nominatim(lat, lon, kinds, d) {
+    const dx = d / Math.cos(lat * Math.PI / 180);
+    const vb = [lon - dx, lat + d, lon + dx, lat - d].map(x => x.toFixed(5)).join(',');
     const out = [];
-    for (const a of ['police', 'fire_station', 'hospital']) {
-      if (out.length) await new Promise(r => setTimeout(r, 1100));
+    for (const a of kinds) {
+      const wait = nomLast + 1100 - Date.now();
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      nomLast = Date.now();
       const r = await getJson(`https://nominatim.openstreetmap.org/search?amenity=${a}&viewbox=${vb}&bounded=1&format=jsonv2&limit=40&extratags=1&addressdetails=1&accept-language=ja`, {}, 20000);
       for (const e of Array.isArray(r) ? r : []) {
         const x = e.extratags || {}, ad = e.address || {};
-        out.push({ lat: +e.lat, lon: +e.lon, tags: { amenity: a, name: e.name || '', phone: x.phone || x['contact:phone'] || '', emergency: x.emergency || '', 'addr:housenumber': ad.house_number || '' } });
+        out.push({ lat: +e.lat, lon: +e.lon, tags: { amenity: a, name: e.name || '', phone: x.phone || x['contact:phone'] || '', emergency: x.emergency || '',
+          'addr:housenumber': ad.house_number || '', 'addr:province': ad.province || ad.state || '' } });
       }
     }
     return out;
   }
   // 返事がないときは Overpass（OpenStreetMap のデータを直接さがすサーバー）に聞く。こみあっていることが多いので、順番にためす
-  async function overpass(lat, lon) {
-    const q = `[out:json][timeout:25];nwr["amenity"~"^(police|fire_station|hospital)$"](around:12000,${lat},${lon});out center tags;`;
+  async function overpass(lat, lon, kinds, m) {
+    const q = `[out:json][timeout:25];nwr["amenity"~"^(${kinds.join('|')})$"](around:${m},${lat},${lon});out center tags;`;
     let err = null;
     for (const u of OVERPASS) {
       try {
@@ -2550,12 +2555,17 @@
     const s = String(t.phone || t['contact:phone'] || '').split(';')[0].trim();
     return s ? s.replace(/^\+81[\s-]*(\(0\))?/, '0').replace(/[\s.]+/g, '-') : '';
   };
-  function pickEmg(els, lat, lon) {
+  // pref：さがす場所の県。only のときは、警察署・消防署はその県のもの（県がわからないものも）だけから選ぶ（受け持ちが県ごとなので）。
+  // 病院は県をまたいでも近いほうを選ぶ（となりの県のものは 10 km 遠いとみなす）
+  function pickEmg(els, lat, lon, pref, only) {
     const kx = Math.cos(lat * Math.PI / 180) * 111.3, ky = 111.0;
     const pts = els.map(e => ({ t: e.tags || {}, lat: e.lat !== undefined ? e.lat : e.center && e.center.lat, lon: e.lon !== undefined ? e.lon : e.center && e.center.lon }))
       .filter(p => p.lat && p.t.name)
       .map(p => Object.assign(p, { name: String(p.t.name).replace(/\s+/g, ' ').trim(), km: Math.hypot((p.lon - lon) * kx, (p.lat - lat) * ky) }))
-      .sort((a, b) => a.km - b.km);
+      .map(p => Object.assign(p, { other: !!(pref && p.t['addr:province'] && p.t['addr:province'] !== pref) }))
+      .filter(p => !only || !p.other || p.t.amenity === 'hospital')
+      .map(p => Object.assign(p, { far: p.km + (p.other ? 10 : 0) }))
+      .sort((a, b) => a.far - b.far);
     const of = a => pts.filter(p => p.t.amenity === a);
     // 警察署：いちばん近い交番・駐在所・警察署の「○○警察署」（その地区を受け持つ署）
     let police = null;
@@ -2563,15 +2573,16 @@
       const m = /^(.*?警察署)/.exec(p.name.replace(/\s/g, ''));
       if (!m || /本部/.test(m[1])) continue;
       const sta = of('police').find(q => q.name.replace(/\s/g, '') === m[1]);
-      police = sta ? Object.assign({}, sta, { name: m[1] }) : { name: m[1], t: {}, km: p.km, noPlace: true };
+      police = sta ? Object.assign({}, sta, { name: m[1] })
+        : { name: m[1], t: {}, km: p.km, noPlace: true, via: p.name.replace(/\s/g, '').slice(m[1].length) || p.name };
       break;
     }
     const fire = of('fire_station').find(p => /消防署|消防本部|消防局|分署|出張所|分遣所|消防組合/.test(p.name) && !/消防団|分団|詰所|屯所|機庫|器具|格納/.test(p.name));
-    const hs = of('hospital').filter(p => /病院/.test(p.name) && !/動物|ペット/.test(p.name));
+    const hs = of('hospital').filter(p => /病院/.test(p.name) && !/動物|ペット|跡|閉院|廃止|^旧/.test(p.name));
     const SPEC = /歯科|眼科|皮膚科|婦人科|産科|耳鼻|精神|心療|メンタル|リハビリ|療育|美容|小児|整形|透析|療養|ホスピス|こころ/;
-    const big = hs.find(p => p.t.emergency === 'yes' || /赤十字|総合|医療センター|[県府都道市町村]立|市民病院|中央病院|労災|済生会|厚生|国立|大学|徳洲会|救急|国保|公立/.test(p.name) && !SPEC.test(p.name));
+    const big = hs.find(p => p.t.emergency === 'yes' || /赤十字|総合|医療センター|[県府都道市町村]立|市民病院|中央病院|労災|済生会|厚生|国立|大学|徳洲会|救急|国保|国民健康保険|公立/.test(p.name) && !SPEC.test(p.name));
     const gen = hs.find(p => !SPEC.test(p.name));
-    const hosp = big && (!gen || big.km <= gen.km + 5) ? big : gen || hs[0] || null;
+    const hosp = big && (!gen || big.far <= gen.far + 5) ? big : gen || hs[0] || null;
     return { police, fire: fire || null, hosp };
   }
   async function emgSearch() {
@@ -2586,13 +2597,30 @@
       if (!g) throw new Error(`「${q}」の場所が地図で見つかりませんでした。市町村の名前（例：小松島市立江町）を入れてみてください`);
       // 見つかった場所を「さがす場所」に入れ、文から市町村がわからなかったときは、その市町村で労働基準監督署（業務の場所）を選ぶ
       if (g.at) { located = { label: g.at.p + g.at.g + g.at.c + g.at.rest, at: g.at }; await emgAuto(); }
-      let els;
-      try { els = await nominatim(g.lat, g.lon); } catch (e) { console.error(e); els = await overpass(g.lat, g.lon); }
-      const got = pickEmg(els, g.lat, g.lon);
+      // 近くから順に広げてさがす（約 4 km → 11 km → 28 km → 55 km）。1 回に 40 件までしか返らないので、町なかでは狭い範囲から。
+      // 山あいでは病院・消防署が遠いことが多いので広げる。病院は大きな病院も見るため、11 km までは必ずさがす
+      const pref = (g.at && g.at.p) || prefIn(q) || prefHint();
+      const KIND = { police: 'police', fire: 'fire_station', hosp: 'hospital' };
+      const els = [];
+      let got = { police: null, fire: null, hosp: null }, useOver = false;
+      // 県境の近くでは、となりの県のものが近いことがある。同じ県のものを先にさがし、ないときだけとなりの県のものを使う
+      for (const d of [0.04, 0.1, 0.25, 0.5]) {
+        const need = Object.keys(KIND).filter(k => !got[k] || (k === 'hosp' && d === 0.1)).map(k => KIND[k]);
+        if (!need.length) break;
+        if (d > 0.1 && need.some(a => a !== 'hospital' || !got.hosp)) emgSt(`調べています…（近くに見つからないものを、もっと広くさがしています。約 ${Math.round(d * 111)} km）`);
+        if (!useOver) {
+          try { els.push(...await nominatim(g.lat, g.lon, need, d)); } catch (e) { console.error(e); useOver = true; }
+        }
+        if (useOver) els.push(...await overpass(g.lat, g.lon, need, Math.round(d * 111000)));
+        const now = pickEmg(els, g.lat, g.lon, pref, true);
+        for (const k of Object.keys(got)) got[k] = k === 'hosp' && d === 0.1 ? now[k] || got[k] : got[k] || now[k];
+      }
+      const any = pickEmg(els, g.lat, g.lon, pref, false);
+      for (const k of Object.keys(got)) got[k] = got[k] || any[k];
       const out = [`「${g.title}」の近くで見つけました。地図のデータなので、名前・住所・電話番号は確かめてください（電話番号はないことが多いです）。`];
       for (const [k, l] of EMG_ROWS.slice(0, 3)) {
         const p = got[k];
-        if (!p) { out.push(`${l}：近くに見つかりませんでした。「地図」から手で入れてください`); continue; }
+        if (!p) { out.push(`${l}：まわり約 55 km の中に見つかりませんでした。「地図」から手で入れてください`); continue; }
         let addr = p.t['addr:full'] ? nk(p.t['addr:full']) : '';
         if (!addr && !p.noPlace) {
           try {
@@ -2606,7 +2634,8 @@
         }
         emg[k] = { name: p.name, addr, tel: telOf(p.t), user: false };
         emgPut(k);
-        out.push(`${l}：${p.name}（約 ${p.km < 1 ? p.km.toFixed(1) : Math.round(p.km * 10) / 10} km）`);
+        const km = `約 ${p.km < 1 ? p.km.toFixed(1) : Math.round(p.km * 10) / 10} km`;
+        out.push(`${l}：${p.name}（${p.via ? `受け持ちの${p.via}まで${km}` : km}）${p.km > 15 ? '　← 遠いので、もっと近い所がないか「地図」で確かめてください' : ''}`);
       }
       emgSt(out.join('\n'));
     } catch (e) {

@@ -49,6 +49,12 @@ for k in ('fc-tool-v1', 'koutei-tool-v1', 'fc-koutei-view'):
 html = replace_once(html, '<script id="flowToolSrc" type="text/plain"></script>',
                     '<script id="flowToolSrc" type="text/plain">' + base64.b64encode(fk.encode('utf-8')).decode('ascii') + '</script>')
 
+# 労働基準監督署の一覧（厚生労働省の所在地一覧から）と、市町村の一覧（国土地理院の市区町村コード＋郡の名前）
+for sid, fname, empty in (('kantokuData', 'kantoku.json', '[]'), ('muniData', 'muni.json', '{}')):
+    data = json.loads((HERE / 'vendor' / fname).read_text(encoding='utf-8'))
+    old = f'<script id="{sid}" type="application/json" data-src="../vendor/{fname}">{empty}</script>'
+    html = replace_once(html, old, old.replace(f'>{empty}<', '>' + json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + '<'))
+
 out = HERE / 'dist' / NAME
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding='utf-8')

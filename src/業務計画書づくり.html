@@ -103,6 +103,17 @@
   .pick .free { display: flex; gap: 6px; margin-top: 6px; }
   .pick .free input { width: 12em; padding: 3px 8px; }
   .pick .free button { padding: 3px 10px; font-weight: normal; }
+  .emg-q > span { font-weight: bold; font-size: .92rem; }
+  .emg-q input { flex: 1 1 16em; }
+  .emg { width: 100%; border-collapse: collapse; font-size: .92rem; margin-top: 4px; }
+  .emg th { text-align: left; color: var(--sub); font-size: .82rem; font-weight: bold; padding: 4px 6px; }
+  .emg td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: middle; }
+  .emg td.k { font-weight: bold; font-size: .88rem; white-space: nowrap; }
+  .emg td.k small { display: block; font-weight: normal; color: var(--sub); }
+  .emg td.ad { width: 36%; }
+  .emg td.tl { width: 9.5em; }
+  .emg input { padding: 4px 8px; font-size: .9rem; }
+  .emg a { font-size: .85rem; white-space: nowrap; color: var(--accent-2); }
   footer { margin-top: 8px; color: var(--sub); font-size: .85rem; }
   @media (max-width: 640px) {
     h1 { font-size: 1.4rem; }
@@ -113,6 +124,11 @@
     .form > label { padding-top: 8px; }
     .kasen { grid-template-columns: auto minmax(0, 1fr); }
     .people th:nth-child(2), .people td:nth-child(2) { display: none; }
+    .emg thead { display: none; }
+    .emg tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+    .emg td { border: none; padding: 0; width: auto !important; }
+    .emg td.lk { grid-column: 2; grid-row: 1; }
+    .emg td.nm, .emg td.ad, .emg td.tl { grid-column: 1 / -1; }
   }
 </style>
 </head>
@@ -176,6 +192,17 @@
         <thead><tr><th>名前</th><th>資格</th><th>この業務で</th><th>担当分野</th></tr></thead>
         <tbody></tbody>
       </table>
+      <h3>緊急時の連絡先</h3>
+      <p class="hint">業務の場所の市町村から、労働基準監督署を入れます。警察署・消防署・病院は「調べる」を押すと、近くのものを地図のデータからさがします。
+        ちがっていたら直してください（「表－9 緊急時の連絡先一覧」と「図－9 緊急時連絡体制」に入ります）。</p>
+      <div class="inline emg-q"><span>さがす場所</span><input type="text" id="emgPlace" placeholder="例：徳島県小松島市立江町" aria-label="さがす場所">
+        <button type="button" id="emgGo">近くの警察署・消防署・病院を調べる</button></div>
+      <p class="status" id="emgStatus" aria-live="polite"></p>
+      <table class="emg" id="emg">
+        <thead><tr><th>項目</th><th>名称</th><th>住所</th><th>電話</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="status" id="emgAuto"></p>
     </div>
   </section>
 
@@ -214,7 +241,8 @@
   </div>
 
   <footer>
-    v<span id="ver">1.2.1</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.3.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    「近くの警察署・消防署・病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
   </footer>
 </main>
 
@@ -225,6 +253,9 @@
 <!-- 前に作った「フローチャート・工程表作成ツール（フロー・工程表のみ）」（build.py が中身を入れる） -->
 <script id="flowToolSrc" type="text/plain"></script>
 <script id="cmapData" type="application/json" data-src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/">{}</script>
+<!-- 労働基準監督署の一覧（厚生労働省）と市町村の一覧（国土地理院・郡の名前つき）。build.py が中身を入れる -->
+<script id="kantokuData" type="application/json" data-src="../vendor/kantoku.json">[]</script>
+<script id="muniData" type="application/json" data-src="../vendor/muni.json">{}</script>
 <script>
 (() => {
   'use strict';
@@ -960,8 +991,10 @@
     const ctx = cv.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    let text = '';
+    try { text = (await page.getTextContent()).items.map(i => i.str).join(' '); } catch (e) { }   // 地名が文字で入っていれば、場所さがしに使う
     doc.destroy();
-    return canvasToImage(trim(cv), name);
+    return Object.assign(await canvasToImage(trim(cv), name), { text });
   }
   // まわりの白い余白を切る
   function trim(cv) {
@@ -1169,6 +1202,7 @@
     fields = roles.map(defaultFields); fieldsSet = roles.map(() => false);
     setSlot('addr', 'ok', `${file.name}（${state.addr.people.length} 人${state.addr.co.name ? '・' + state.addr.co.name : ''}）`);
     showPeople();
+    emgLater();
   }
 
   async function loadMap(file, x) {
@@ -1179,6 +1213,7 @@
     } else if (/^(png|jpe?g|gif|bmp)$/.test(x)) state.map = await mapFromImage(file);
     else throw new Error('PDF か画像の位置図を入れてください');
     setSlot('map', 'ok', `${file.name}（図－1 に入れます）`);
+    emgLater();
   }
 
   // ---------- 2 の欄 ----------
@@ -1191,6 +1226,7 @@
     put('f-taiyo', v.taiyo.join('\n'));
     showDetails();
     fkLater();
+    emgLater(true);
   }
   // 業務の内容の項目ごとに、特記仕様書から抜き出した中身を見せる
   const DETAIL_LABEL = [['work', '作業内容'], ['cond', '条件'], ['qty', '数量'], ['note', '留意事項']];
@@ -1294,6 +1330,8 @@
     v.mgr = pick('mgr')[0] || null; v.chk = pick('chk')[0] || null; v.tan = pick('tan'); v.sales = pick('sales')[0] || null;
     v.gm = ad.people.find(p => /グループマネ[ジー]ャー|ＧＭ|^GM$/.test(p.post)) || null;
     v.map = state.map;
+    v.emg = Object.assign({ place: $('emgPlace').value.trim().replace(new RegExp('^(' + PREFS.join('|') + ')'), '') },
+      ...EMG_ROWS.map(([k]) => ({ [k]: Object.assign({}, emg[k]) })));
     return v;
   }
 
@@ -1723,6 +1761,30 @@
       }
     }
 
+    // ---- 9. 緊急時の連絡先一覧（表－9） ----
+    if (v.emg) {
+      const tbl = tbls().find(t => headIdx(t, /履行箇所/) >= 0 && headIdx(t, /項目/) >= 0 && headIdx(t, /住所/) >= 0);
+      if (tbl) {
+        const iPl = headIdx(tbl, /履行箇所/), iIt = headIdx(tbl, /項目/), iNm = headIdx(tbl, /名称/), iAd = headIdx(tbl, /住所/);
+        let changed = false;
+        for (const r of rows(tbl).slice(1)) {
+          const c = cells(r);
+          if (c.length <= Math.max(iIt, iNm, iAd)) continue;
+          if (iPl >= 0 && v.emg.place && /[○〇]{2}/.test(cellText(c[iPl]))) { setCellLines(c[iPl], [v.emg.place]); changed = true; }
+          const it = key(cellText(c[iIt]));
+          const e = v.emg[/警察/.test(it) ? 'police' : /消防/.test(it) ? 'fire' : /病院/.test(it) ? 'hosp' : /監督署/.test(it) ? 'lb' : ''];
+          if (!e || !e.name) continue;
+          setCellLines(c[iNm], [e.name]);
+          const old = kids(c[iAd], 'p').map(pText);
+          const ls = [e.addr || old[0] || ''];
+          if (e.tel) ls.push(`TEL ${e.tel}`); else if (old[1]) ls.push(old[1]);
+          setCellLines(c[iAd], ls);
+          changed = true;
+        }
+        if (changed) done();
+      }
+    }
+
     // ---- 9. 連絡体制（図の中の名前） ----
     filled += fillBoxes(doc, v);
 
@@ -2047,6 +2109,17 @@
       const all = ts.join('\n');
       const slots = ts.filter(t => SLOT.test(t)).length;
       if (/^[○〇]{4}/.test(ts[0] || '') || /x{4}\.jp/.test(all)) continue;     // 発注者の欄
+      // 「○○労働基準監督署／○○市○○町○-○-○／TEL XX-XXXX-XXXX／（※業務箇所の監督署）」
+      if (/労働基準監督署/.test(all) && /監督署）/.test(all)) {
+        const e = v.emg && (/業務箇所/.test(all) ? v.emg.lb : /所属/.test(all) ? v.emg.lbCo : null);
+        if (e && e.name) for (const q of ps) {
+          const t = pText(q);
+          if (/[○〇]{2}労働基準監督署/.test(t)) n += replaceInP(q, /[○〇]{2}労働基準監督署/, e.name);
+          else if (/^[\s　]*[○〇]{2}[市町村区郡]/.test(t) && e.addr) n += replaceInP(q, /^.*$/, e.addr);
+          else if (PH.test(t) && e.tel) n += replaceInP(q, PH, e.tel);
+        }
+        continue;
+      }
       if (/グループマネ[ジー]ャー[\s　]*[○〇]{2}[\s　]*[○〇]{2}/.test(all) && v.gm) {
         const i = ts.findIndex(t => /グループマネ[ジー]ャー[\s　]*[○〇]{2}[\s　]*[○〇]{2}/.test(t));
         n += replaceInP(ps[i], /(グループマネ[ジー]ャー[\s　]*)[○〇]{2}[\s　]*[○〇]{2}/, `$1${v.gm.name}`);
@@ -2204,6 +2277,344 @@
   function fkOpenView() { $('fkOverlay').classList.add('open'); $('fkOverlay').setAttribute('aria-hidden', 'false'); }
   function fkCloseView() { $('fkOverlay').classList.remove('open'); $('fkOverlay').setAttribute('aria-hidden', 'true'); }
 
+  // =====================================================================
+  //  緊急時の連絡先（警察署・消防署・病院・労働基準監督署）
+  //   労働基準監督署：厚生労働省の一覧（管轄の市町村）から、このパソコンの中だけで選ぶ
+  //   警察署・消防署・病院：「調べる」を押したときだけ、国土地理院（地名 → 場所）と OpenStreetMap（近くの施設）に聞く
+  // =====================================================================
+  const PREFS = ('北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 ' +
+    '滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県').split(' ');
+  const nz = s => key(s).replace(/[ヶヵケ]/g, 'ケ');
+  let KANTOKU = [], MUNI = {}, muniList = [];
+  const geoReady = (async () => {
+    const get = async (id, empty) => {
+      const el = $(id);
+      let d = null;
+      try { d = JSON.parse(el.textContent); } catch (e) { }
+      if (d && Object.keys(d).length) return d;
+      try { return await (await fetch(el.dataset.src)).json(); } catch (e) { return d || empty; }   // 作る前の元のファイルのとき
+    };
+    KANTOKU = await get('kantokuData', []); MUNI = await get('muniData', {});
+    for (const o of KANTOKU) o.e = parseJuris(o.k);
+    muniList = Object.entries(MUNI).map(([code, [p, g, c]]) => ({ code, p, g, c, ng: nz(g), nc: nz(c) }));
+  })();
+  function prefIn(s) {
+    const t = nz(s);
+    let best = null;
+    for (const p of PREFS) { const i = t.indexOf(p); if (i >= 0 && (!best || i < best.i)) best = { p, i }; }
+    return best ? best.p : '';
+  }
+  const prefHint = () => prefIn($('f-hatchu').value) || (state.spec && state.spec.pref) || '';
+  // 文の中から市区町村をさがす（いちばん長く合うもの。県が書いてあれば、その県の中から）
+  const NAME_CH = /[一-龠々〆ぁ-んァ-ヶー]/;
+  function findPlace(text, hint) {
+    const t = nz(text);
+    if (!t || !muniList.length) return null;
+    const pIn = prefIn(t);
+    const look = pref => {
+      let best = null;
+      for (const m of muniList) {
+        if (pref && m.p !== pref) continue;
+        for (const s of m.ng ? [m.ng + m.nc, m.nc] : [m.nc]) {
+          let i = t.indexOf(s);
+          // 「大森町」の中の「森町」のように、ほかの地名の途中に合ったものは使わない
+          while (i > 0 && NAME_CH.test(t[i - 1]) && !/[都道府県郡市区町村]/.test(t[i - 1])) i = t.indexOf(s, i + 1);
+          if (i < 0) continue;
+          if (!best || s.length > best.len || (s.length === best.len && i < best.i)) best = { m, len: s.length, i, end: i + s.length };
+          break;
+        }
+      }
+      return best;
+    };
+    let b = look(pIn || hint);
+    if (!b && !pIn && hint) b = look('');
+    if (!b) return null;
+    const m = b.m;
+    // 市町村のあとの町・字の名前（「地先」「地区」などの前まで）
+    const rest = ((/^[一-龠々〆ぁ-んァ-ヶー0-9]+/.exec(t.slice(b.end)) || [''])[0])
+      .replace(/(地先|地内|地区|付近|周辺|ほか|外|地点|一帯|区間|左岸|右岸|両岸|沿い|側|において|における|から|まで|及び|および|にて|で|の).*$/, '').slice(0, 12);
+    const wm = /^(.+?市)(.+区)$/.exec(m.c);
+    return { p: m.p, g: m.g, c: m.c, base: wm ? wm[1] : m.c, ward: wm ? wm[2] : '', rest };
+  }
+  // 労働基準監督署の管轄（「名古屋市のうち東区、北区、春日井市」「高崎市（藤岡労働基準監督署の管轄区域を除く）」など）を分ける
+  function parseJuris(k) {
+    const parts = [];
+    let cur = '', depth = 0, closed = false;
+    for (const ch of nk(k)) {
+      if (closed && !/[、,]/.test(ch)) { parts.push(cur); cur = ''; }   // 「（…を除く。）北松浦郡」のように「、」がないとき
+      closed = false;
+      if (ch === '(') depth++;
+      if (ch === ')') { depth = Math.max(0, depth - 1); cur += ch; closed = !depth; continue; }
+      if (/[、,]/.test(ch) && !depth) { parts.push(cur); cur = ''; continue; }
+      cur += ch;
+    }
+    parts.push(cur);
+    const out = [];
+    let ctx = null;   // 「X のうち」のつづき
+    for (let s of parts) {
+      s = nz(s).replace(/^(及び|および)/, '');
+      let ex = null, sub = null;
+      const pm = /^([^()]*)\((.*)\)$/.exec(s);
+      if (pm) {
+        s = pm[1];
+        if (/除く/.test(pm[2])) ex = /管轄|署/.test(pm[2]) ? 'other' : pm[2].replace(/を除く.*$/, '').split(/[、,・]/).filter(Boolean);
+        else sub = pm[2].split(/[、,・]/).filter(Boolean);
+      }
+      if (!s) continue;
+      const um = /^(.+?)のうち(.+)$/.exec(s);
+      if (um) { ctx = { n: um[1], sub: um[2].split('・'), ex: null }; out.push(ctx); continue; }
+      if (ctx && !/[市郡]$/.test(s)) { ctx.sub.push(...s.split('・')); continue; }
+      ctx = null;
+      out.push({ n: s, sub, ex });
+    }
+    return out;
+  }
+  function kantokuFor(pl) {
+    if (!pl) return null;
+    const c = nz(pl.c), base = nz(pl.base), ward = nz(pl.ward), g = nz(pl.g), area = ward + nz(pl.rest);
+    const hit = sb => {
+      const s = nz(sb).replace(/^旧/, '').replace(/地域$/, '');
+      if (!s) return false;
+      if (/区$/.test(s) && ward) return s === ward;
+      return s === c || area.includes(s);
+    };
+    let best = null;
+    for (const o of KANTOKU) {
+      if (o.p !== pl.p) continue;
+      for (const e of o.e) {
+        if (!(e.n === c || e.n === base || (g && (e.n === g || e.n === g + c)))) continue;
+        const sc = e.sub ? (e.sub.some(hit) ? 3 : 0.5) : e.ex === 'other' ? 1 : e.ex ? (e.ex.some(hit) ? 0 : 2) : 2;
+        if (!best || sc > best.sc) best = { o, sc };
+      }
+    }
+    return best && best.sc > 0 ? best.o : null;
+  }
+  // 労働基準監督署の住所は、番地まで（ビルの名前・階は図の枠に入りきらないので除く）
+  const shortAddr = a => {
+    const s = String(a || '').replace(/[※＊].*$/, '').trim();
+    const m = /^(.*?[0-9０-９]+(?:(?:[-－‐ー−の]|番地?|丁目)[0-9０-９]+)*(?:番地?|号)?)/.exec(s);
+    return (m ? m[1] : s).trim();
+  };
+
+  const EMG_ROWS = [['police', '警察署', ''], ['fire', '消防署', ''], ['hosp', '病院', ''], ['lb', '労働基準監督署', '業務の場所'], ['lbCo', '労働基準監督署', '会社']];
+  const emgBlank = () => ({ name: '', addr: '', tel: '', user: false });
+  const emg = Object.fromEntries(EMG_ROWS.map(([k]) => [k, emgBlank()]));
+  let placeUser = false, emgTimer = 0, located = null;   // located：「調べる」で見つかった場所 { label, at }（業務の場所を変えるまで使う）
+  const emgSt = (s, ng) => { $('emgStatus').textContent = s; $('emgStatus').classList.toggle('ng', !!ng); };
+  function emgBuild() {
+    const tb = $('emg').tBodies[0];
+    tb.innerHTML = EMG_ROWS.map(([k, l, s]) => `<tr data-k="${k}"><td class="k">${l}${s ? `<small>（${s}）</small>` : ''}</td>` +
+      `<td class="nm"><input type="text" data-f="name" placeholder="名称" aria-label="${l}${s}の名称"></td>` +
+      `<td class="ad"><input type="text" data-f="addr" placeholder="住所" aria-label="${l}${s}の住所"></td>` +
+      `<td class="tl"><input type="text" data-f="tel" placeholder="電話" aria-label="${l}${s}の電話"></td>` +
+      `<td class="lk"><a target="_blank" rel="noopener" title="Google マップで見る">地図</a></td></tr>`).join('');
+    tb.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
+      const k = inp.closest('tr').dataset.k;
+      emg[k][inp.dataset.f] = inp.value.trim(); emg[k].user = true; emgLink(k);
+    }));
+    EMG_ROWS.forEach(([k]) => emgLink(k));
+  }
+  const emgRow = k => $('emg').querySelector(`tr[data-k="${k}"]`);
+  function emgPut(k) {
+    const tr = emgRow(k);
+    for (const f of ['name', 'addr', 'tel']) tr.querySelector(`[data-f="${f}"]`).value = emg[k][f] || '';
+    emgLink(k);
+  }
+  function emgLink(k) {
+    const e = emg[k], a = emgRow(k).querySelector('a');
+    const near = k === 'lbCo' ? (state.addr && state.addr.co.addr) || '' : $('emgPlace').value.trim();
+    const label = EMG_ROWS.find(r => r[0] === k)[1];
+    const q = e.name ? `${e.name} ${e.addr}`.trim() : near ? `${label} ${near}` : '';
+    a.hidden = !q;
+    if (q) a.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  }
+  // 業務の場所・会社の住所から、労働基準監督署を選ぶ（自分で直した行はそのまま）
+  function emgLater(e) { if (e === true || (e && e.type === 'input')) located = null; clearTimeout(emgTimer); emgTimer = setTimeout(emgAuto, 300); }
+  async function emgAuto() {
+    await geoReady;
+    const hint = prefHint();
+    let pl = null;
+    for (const s of [[$('f-basho').value, $('f-shi').value].join('、'), $('f-mokuteki').value, (state.map && state.map.text) || '']) if ((pl = findPlace(s, hint))) break;
+    if (!placeUser) $('emgPlace').value = located ? located.label : pl ? pl.p + pl.g + pl.c + pl.rest : $('f-basho').value.trim() || $('f-kasen').value.trim();
+    if (!pl && located) pl = located.at;
+    const set = (k, o) => {
+      if (emg[k].user) return;
+      emg[k] = o ? { name: o.n, addr: shortAddr(o.a), tel: o.t, user: false } : emgBlank();
+      emgPut(k);
+    };
+    set('lb', kantokuFor(pl));
+    const co = state.addr && state.addr.co;
+    const cpl = co && co.addr ? findPlace(co.addr, '') : null;
+    set('lbCo', kantokuFor(cpl));
+    EMG_ROWS.forEach(([k]) => emgLink(k));
+    const say = (what, p, k) => {
+      if (emg[k].user) return '';
+      if (!p) return k === 'lb' ? '業務の場所の市町村がわからないので、労働基準監督署（業務の場所）は「調べる」を押したときに、見つかった場所から選びます。'
+        : `${what}の市町村がわからないので、労働基準監督署（${what}）は手で入れてください。`;
+      return emg[k].name ? `労働基準監督署（${what}）：「${p.p}${p.g}${p.c}」を受け持つ署を、厚生労働省の一覧から選びました。`
+        : `「${p.p}${p.c}」を受け持つ労働基準監督署が一覧に見つかりませんでした。手で入れてください。`;
+    };
+    const any = $('emgPlace').value.trim();
+    $('emgAuto').textContent = [any ? say('業務の場所', pl, 'lb') : '', co && co.addr ? say('会社', cpl, 'lbCo') : ''].filter(Boolean).join('\n');
+  }
+
+  const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  async function getJson(url, opt, ms) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), ms);
+    try {
+      const r = await fetch(url, Object.assign({ signal: ac.signal }, opt));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  const gsiSearch = async q => {
+    const r = await getJson('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q), {}, 15000);
+    return (Array.isArray(r) ? r : []).filter(f => f && f.geometry && f.properties);
+  };
+  // 場所 → 県・郡・市区町村・町字（国土地理院）
+  async function revgeo(lat, lon) {
+    const r = await getJson(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${lat}&lon=${lon}`, {}, 15000);
+    const x = r && r.results;
+    const m = x && MUNI[String(+x.muniCd)];
+    if (!m) return null;
+    const wm = /^(.+?市)(.+区)$/.exec(m[2]);
+    return { p: m[0], g: m[1], c: m[2], base: wm ? wm[1] : m[2], ward: wm ? wm[2] : '', rest: x.lv01Nm && !/^[－-]$/.test(x.lv01Nm) ? x.lv01Nm : '' };
+  }
+  // さがす場所 → 地図の上の場所。市町村が書いてあればそのまま。なければ川・地区の名前や業務名の地名（「小・立江」の「立江」）を
+  // 地名検索でさがし、県が合うものを使う（同じ名前の川・地名が全国にあるので）
+  async function locate(q) {
+    const hint = prefIn(q) || prefHint();
+    const pl = findPlace(q, hint);
+    if (pl) for (const t of [pl.p + pl.g + pl.c + pl.rest, pl.p + pl.c]) {
+      const f = (await gsiSearch(t))[0];
+      if (f) { const [lon, lat] = f.geometry.coordinates; return { lat, lon, title: f.properties.title, at: await revgeo(lat, lon).catch(() => null) }; }
+    }
+    const prefRe = new RegExp('^(' + PREFS.join('|') + ')');
+    const words = [];
+    const add = w => {
+      w = nz(w).replace(prefRe, '').replace(/(地区|地先|地内|周辺|付近|一帯|区間|左岸|右岸|両岸|側|他|外|ほか)+$/, '');
+      if (w.length >= 2 && !/^(左岸|右岸|両岸|L=|NO\.)|^[0-9A-Za-z.+=()-]+$/i.test(w) && !words.includes(w)) words.push(w);
+    };
+    for (const part of nk(q).split(/[\s　、,()（）「」・]+/)) {
+      const m = /^(.+?川)(.+)$/.exec(part);
+      if (m) { add(m[2]); add(m[1]); } else add(part);
+    }
+    for (const m of nk($('f-gyomu').value).matchAll(/・([一-龠々ぁ-んァ-ヶー]{2,8})/g)) add(m[1]);
+    add($('f-kasen').value);
+    for (const w of words.slice(0, 6)) {
+      const cand = (await gsiSearch(w)).filter(f => nz(f.properties.title).includes(w)).slice(0, 4);
+      for (const f of cand) {
+        const [lon, lat] = f.geometry.coordinates;
+        const at = await revgeo(lat, lon).catch(() => null);
+        if (at && (!hint || at.p === hint)) return { lat, lon, title: `${at.p}${at.g}${at.c}${at.rest}（${f.properties.title.replace(prefRe, '')}）`, at };
+      }
+    }
+    return null;
+  }
+  // 近くの警察・消防・病院（OpenStreetMap の地名検索 Nominatim。1 秒に 1 回までの決まりなので、間をあけて 3 回聞く）
+  async function nominatim(lat, lon) {
+    const dy = 0.1, dx = 0.1 / Math.cos(lat * Math.PI / 180);   // まわり約 11 km
+    const vb = [lon - dx, lat + dy, lon + dx, lat - dy].map(x => x.toFixed(5)).join(',');
+    const out = [];
+    for (const a of ['police', 'fire_station', 'hospital']) {
+      if (out.length) await new Promise(r => setTimeout(r, 1100));
+      const r = await getJson(`https://nominatim.openstreetmap.org/search?amenity=${a}&viewbox=${vb}&bounded=1&format=jsonv2&limit=40&extratags=1&addressdetails=1&accept-language=ja`, {}, 20000);
+      for (const e of Array.isArray(r) ? r : []) {
+        const x = e.extratags || {}, ad = e.address || {};
+        out.push({ lat: +e.lat, lon: +e.lon, tags: { amenity: a, name: e.name || '', phone: x.phone || x['contact:phone'] || '', emergency: x.emergency || '', 'addr:housenumber': ad.house_number || '' } });
+      }
+    }
+    return out;
+  }
+  // 返事がないときは Overpass（OpenStreetMap のデータを直接さがすサーバー）に聞く。こみあっていることが多いので、順番にためす
+  async function overpass(lat, lon) {
+    const q = `[out:json][timeout:25];nwr["amenity"~"^(police|fire_station|hospital)$"](around:12000,${lat},${lon});out center tags;`;
+    let err = null;
+    for (const u of OVERPASS) {
+      try {
+        const r = await getJson(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 35000);
+        if (r && Array.isArray(r.elements)) return r.elements;
+      } catch (e) { err = e; }
+    }
+    throw new Error('地図のデータのサーバーから返事がありませんでした（こみあっているかもしれません。少したってからもう一度）' + (err && err.name !== 'AbortError' ? `：${err.message}` : ''));
+  }
+  // 漢数字（一～九十九）→ 数
+  const kanNum = s => {
+    const d = '一二三四五六七八九', m = /^([一二三四五六七八九]?)(十?)([一二三四五六七八九]?)$/.exec(s);
+    if (!m) return 0;
+    return m[2] ? (m[1] ? d.indexOf(m[1]) + 1 : 1) * 10 + (m[3] ? d.indexOf(m[3]) + 1 : 0) : d.indexOf(m[1] || m[3]) + 1;
+  };
+  const telOf = t => {
+    const s = String(t.phone || t['contact:phone'] || '').split(';')[0].trim();
+    return s ? s.replace(/^\+81[\s-]*(\(0\))?/, '0').replace(/[\s.]+/g, '-') : '';
+  };
+  function pickEmg(els, lat, lon) {
+    const kx = Math.cos(lat * Math.PI / 180) * 111.3, ky = 111.0;
+    const pts = els.map(e => ({ t: e.tags || {}, lat: e.lat !== undefined ? e.lat : e.center && e.center.lat, lon: e.lon !== undefined ? e.lon : e.center && e.center.lon }))
+      .filter(p => p.lat && p.t.name)
+      .map(p => Object.assign(p, { name: String(p.t.name).replace(/\s+/g, ' ').trim(), km: Math.hypot((p.lon - lon) * kx, (p.lat - lat) * ky) }))
+      .sort((a, b) => a.km - b.km);
+    const of = a => pts.filter(p => p.t.amenity === a);
+    // 警察署：いちばん近い交番・駐在所・警察署の「○○警察署」（その地区を受け持つ署）
+    let police = null;
+    for (const p of of('police')) {
+      const m = /^(.*?警察署)/.exec(p.name.replace(/\s/g, ''));
+      if (!m || /本部/.test(m[1])) continue;
+      const sta = of('police').find(q => q.name.replace(/\s/g, '') === m[1]);
+      police = sta ? Object.assign({}, sta, { name: m[1] }) : { name: m[1], t: {}, km: p.km, noPlace: true };
+      break;
+    }
+    const fire = of('fire_station').find(p => /消防署|消防本部|消防局|分署|出張所|分遣所|消防組合/.test(p.name) && !/消防団|分団|詰所|屯所|機庫|器具|格納/.test(p.name));
+    const hs = of('hospital').filter(p => /病院/.test(p.name) && !/動物|ペット/.test(p.name));
+    const SPEC = /歯科|眼科|皮膚科|婦人科|産科|耳鼻|精神|心療|メンタル|リハビリ|療育|美容|小児|整形|透析|療養|ホスピス|こころ/;
+    const big = hs.find(p => p.t.emergency === 'yes' || /赤十字|総合|医療センター|[県府都道市町村]立|市民病院|中央病院|労災|済生会|厚生|国立|大学|徳洲会|救急|国保|公立/.test(p.name) && !SPEC.test(p.name));
+    const gen = hs.find(p => !SPEC.test(p.name));
+    const hosp = big && (!gen || big.km <= gen.km + 5) ? big : gen || hs[0] || null;
+    return { police, fire: fire || null, hosp };
+  }
+  async function emgSearch() {
+    const q = $('emgPlace').value.trim();
+    if (!q) { emgSt('さがす場所を入れてください（例：徳島県小松島市立江町）', true); return; }
+    const btn = $('emgGo');
+    btn.disabled = true;
+    emgSt('調べています…（長いと 1 分ほどかかります）');
+    try {
+      await geoReady;
+      const g = await locate(q);
+      if (!g) throw new Error(`「${q}」の場所が地図で見つかりませんでした。市町村の名前（例：小松島市立江町）を入れてみてください`);
+      // 見つかった場所を「さがす場所」に入れ、文から市町村がわからなかったときは、その市町村で労働基準監督署（業務の場所）を選ぶ
+      if (g.at) { located = { label: g.at.p + g.at.g + g.at.c + g.at.rest, at: g.at }; await emgAuto(); }
+      let els;
+      try { els = await nominatim(g.lat, g.lon); } catch (e) { console.error(e); els = await overpass(g.lat, g.lon); }
+      const got = pickEmg(els, g.lat, g.lon);
+      const out = [`「${g.title}」の近くで見つけました。地図のデータなので、名前・住所・電話番号は確かめてください（電話番号はないことが多いです）。`];
+      for (const [k, l] of EMG_ROWS.slice(0, 3)) {
+        const p = got[k];
+        if (!p) { out.push(`${l}：近くに見つかりませんでした。「地図」から手で入れてください`); continue; }
+        let addr = p.t['addr:full'] ? nk(p.t['addr:full']) : '';
+        if (!addr && !p.noPlace) {
+          try {
+            const a = await revgeo(p.lat, p.lon);
+            const hn = [p.t['addr:block_number'], p.t['addr:housenumber']].filter(Boolean).join('-');
+            // 「中洲町一丁目」＋「1-18-2」→「中洲町1-18-2」（番地のはじめが丁目のとき）
+            const cm = /^(.*?)([一二三四五六七八九十]+)丁目$/.exec(a ? a.rest : '');
+            const rest = cm && hn.startsWith(`${kanNum(cm[2])}-`) ? cm[1] : a ? a.rest : '';
+            addr = a ? a.g + a.c + rest + hn : '';
+          } catch (e) { }
+        }
+        emg[k] = { name: p.name, addr, tel: telOf(p.t), user: false };
+        emgPut(k);
+        out.push(`${l}：${p.name}（約 ${p.km < 1 ? p.km.toFixed(1) : Math.round(p.km * 10) / 10} km）`);
+      }
+      emgSt(out.join('\n'));
+    } catch (e) {
+      console.error(e);
+      emgSt('調べられませんでした：' + (e.name === 'AbortError' ? '時間がかかりすぎました' : e.message || e) + '\n表に手で入れてください（「地図」で Google マップが開きます）。', true);
+    } finally { btn.disabled = false; }
+  }
+
   // ---------- 作る ----------
   function download(blob, name) {
     const a = document.createElement('a');
@@ -2278,12 +2689,17 @@
   });
   for (const id of ['f-gyomu', 'f-naiyo', 'f-from', 'f-to', 'f-chukan', 'f-nengetsu']) $(id).addEventListener('input', fkLater);
   $('f-naiyo').addEventListener('input', showDetails);
+  for (const id of ['f-basho', 'f-shi', 'f-hatchu']) $(id).addEventListener('input', emgLater);
+  $('emgPlace').addEventListener('input', () => { placeUser = !!$('emgPlace').value.trim(); EMG_ROWS.forEach(([k]) => emgLink(k)); });
+  $('emgPlace').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); emgSearch(); } });
+  $('emgGo').addEventListener('click', emgSearch);
+  emgBuild();
   window.addEventListener('error', e => setStatus('うまく動かない所がありました：' + (e.message || ''), true));
   window.addEventListener('unhandledrejection', e => setStatus('うまく動かない所がありました：' + ((e.reason && e.reason.message) || e.reason || ''), true));
   restoreTpl();
 
   // テスト用（画面の外から中身を確かめる）
-  window.__gk = { state, parseSpec, current, fillTemplate, pdfSpecLines, toParas, get queue() { return queue; } };
+  window.__gk = { state, parseSpec, current, fillTemplate, pdfSpecLines, toParas, findPlace, kantokuFor, parseJuris, pickEmg, emg, geoReady, get queue() { return queue; } };
 })();
 </script>
 </body>

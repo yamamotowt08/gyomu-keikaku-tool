@@ -202,7 +202,9 @@
         <div><div class="inline kikan"><input type="date" id="f-from" aria-label="履行期間のはじめ"><span>から</span><input type="date" id="f-to" aria-label="履行期間のおわり"><span>まで</span></div>
           <p class="note" id="kikanNote">はじめが空のときは「契約の日」から。特記仕様書に書かれていないときは、ここで入れてください（工程表の月はここから決まります）。</p></div>
         <label for="f-chukan">打合せ</label>
-        <div class="inline"><span>中間</span><input type="number" id="f-chukan" min="0" max="20"><span>回（ほかに、業務の始めと納品のときに 1 回ずつ）</span></div>
+        <div><div class="inline"><span>中間</span><input type="number" id="f-chukan" min="0" max="20" value="1"><span>回</span><span class="note" id="meetNote"></span></div></div>
+        <label for="f-shosa">照査</label>
+        <div><div class="inline"><input type="number" id="f-shosa" min="1" max="20" value="3"><span>回</span><span class="note" id="shosaNote"></span></div></div>
         <label for="f-taiyo">貸与資料</label><textarea id="f-taiyo" rows="4" placeholder="1 行に 1 つ"></textarea>
         <label for="f-nengetsu">表紙の年月</label><input type="text" id="f-nengetsu" placeholder="令和8年12月">
       </div>
@@ -262,7 +264,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.5.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.6.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
   </footer>
 </main>
@@ -698,7 +700,7 @@
     const all = paras.join('\n');
     const find = re => S.sections.find(s => re.test(s.key));
     const v = { gyomu: '', mokuteki: '', basho: '', kyu: '', suikei: '', kasen: '', shi: '', hatchu: '', pref: '',
-                from: '', to: '', chukan: '', taiyo: [], items: [], stds: [], seika: null };
+                from: '', to: '', chukan: '', shosa: '', taiyo: [], items: [], stds: [], seika: null };
 
     // 「業務名：○○」「業務名　○○」「業 務 名 ○○」のような書き方
     const LAB = {
@@ -852,6 +854,9 @@
     const cm = /中間[^。、]{0,12}?[（(]?\s*([0-9０-９]+)\s*回/.exec(flat);
     if (cm) v.chukan = String(+nk(cm[1]));
     else if (/中間/.test(flat) && /打合/.test(flat)) v.chukan = '1';
+    // 照査（「照査は○回」「照査を○回」など）
+    const shm = /照査[^。]{0,20}?([0-9０-９]+)\s*回/.exec(flat);
+    if (shm && +nk(shm[1]) <= 20) v.shosa = String(+nk(shm[1]));
 
     // 業務内容（「業務内容」の章。なければ「○○設計業務」などの章）
     const cands = [
@@ -1248,6 +1253,8 @@
     if (v.items.length) { items = v.items.map(itemFrom); renderItems(); }
     put('f-basho', v.basho); put('f-kyu', v.kyu); put('f-suikei', v.suikei); put('f-kasen', v.kasen); put('f-shi', v.shi);
     put('f-hatchu', v.hatchu); put('f-from', isoDate(v.from)); put('f-to', isoDate(v.to, true)); put('f-chukan', v.chukan);
+    if (v.shosa) { $('f-shosa').value = v.shosa; shosaUser = true; }
+    countShow();
     kikanShow(v);
     put('f-taiyo', v.taiyo.join('\n'));
     fkLater();
@@ -1268,6 +1275,22 @@
     const src = v && (v.from || v.to) ? `特記仕様書：${v.from ? v.from + 'から' : ''}${v.to ? v.to + 'まで' : ''}。` : '';
     $('kikanNote').textContent = b ? `${src}業務計画書には「${a || '契約の日'}から${b}まで」と入れます。`
       : `${src}はじめが空のときは「契約の日」から。特記仕様書に書かれていないときは、ここで入れてください（工程表の月はここから決まります）。`;
+  }
+
+  // 打合せ・照査の回数（表－1 の打合せの行・表－5・表－6・工程表の行の数になる）
+  let shosaUser = false;   // 照査の回数を自分で入れたか（入れていなければ、中間打合せ＋2 回）
+  const num0 = (id, def) => { const n = parseInt($(id).value, 10); return isNaN(n) ? def : Math.max(0, Math.min(20, n)); };
+  function countShow() {
+    const m = num0('f-chukan', 1);
+    if (!shosaUser) $('f-shosa').value = m + 2;
+    const n = Math.max(1, num0('f-shosa', m + 2));
+    $('meetNote').textContent = `（ほかに業務の始めと納品のときに 1 回ずつ、合計 ${m + 2} 回。表－5 の行の数になります）`;
+    $('shosaNote').textContent = `（${shosaStages(n).map(s => s.replace(/段階.*$/, '')).filter((x, i, a) => a.indexOf(x) === i).join('・')}の段階。表－6 の行の数になります）`;
+  }
+  // 照査の段階：はじめ＝業務計画書作成段階、おわり＝報告書作成段階、あいだ＝中間打合せ段階（○回目）
+  function shosaStages(n) {
+    if (n <= 1) return ['報告書作成段階'];
+    return ['業務計画書作成段階', ...Array.from({ length: n - 2 }, (_, k) => `中間打合せ段階（${k + 1}回目）`), '報告書作成段階'];
   }
 
   // 業務の内容（表－1 業務内容一覧と、2.2 実施方針の見出し・＜特記仕様書＞の箱に入る）
@@ -1398,7 +1421,7 @@
       gyomu: $('f-gyomu').value.trim(), mokuteki: $('f-mokuteki').value.trim(), basho: $('f-basho').value.trim(),
       kyu: $('f-kyu').value.trim(), suikei: $('f-suikei').value.trim(), kasen: $('f-kasen').value.trim(), shi: $('f-shi').value.trim(),
       hatchu: $('f-hatchu').value.trim(), from: warekiDate($('f-from').value), to: warekiDate($('f-to').value),
-      chukan: $('f-chukan').value === '' ? null : Math.max(0, Math.min(20, parseInt($('f-chukan').value, 10) || 0)),
+      chukan: num0('f-chukan', 1),
       taiyo: lines($('f-taiyo').value), nengetsu: $('f-nengetsu').value.trim(),
     };
     const sp = state.spec || { items: [], stds: [], seika: null, pref: '' };
@@ -1408,6 +1431,7 @@
       const same = u.box === u.box0 && u.title.trim() === base.title;
       return Object.assign({}, base, { title: u.title.trim(), body: lines(u.box), detail: same ? base.detail : undefined, ui: u });
     });
+    v.shosa = Math.max(1, num0('f-shosa', v.chukan + 2));
     v.stds = sp.stds; v.seika = sp.seika;
     const pm = /^(.{1,4}?[都道府県])/.exec(v.hatchu);
     v.pref = pm ? pm[1] : sp.pref || '';
@@ -1602,7 +1626,7 @@
     }
     // 業務内容一覧の表
     const workItems = v.items.filter(i => !isMeet(i.title));
-    const meetNote = v.chukan === null ? '' : `業務着手時1回、中間打合せ${v.chukan}回、成果品納入時1回`;
+    const meetNote = `業務着手時1回、中間打合せ${v.chukan}回、成果品納入時1回`;
     {
       const tbl = tbls().find(t => headIdx(t, /業務項目/) >= 0 && headIdx(t, /数量/) >= 0);
       if (tbl && workItems.length) {
@@ -1775,7 +1799,7 @@
     }
 
     // ---- 5. 打合せ計画 ----
-    if (v.chukan !== null) {
+    {
       for (const p of top()) if (/以下のとおり[○〇]回を基本/.test(pText(p))) { replaceInP(p, /[○〇]回を基本/, `${v.chukan + 2}回を基本`); done(); }
       const tbl = tbls().find(t => headIdx(t, /段階/) >= 0 && headIdx(t, /打合せ内容/) >= 0);
       if (tbl) {
@@ -1784,12 +1808,7 @@
         if (mid.length) {
           const iNo = headIdx(tbl, /回数/), iSt = headIdx(tbl, /段階/), iTx = headIdx(tbl, /打合せ内容/);
           const topics = workItems.filter(i => !isPlan(i.title) && !isReport(i.title) && !isCheck(i.title)).map(i => i.title);
-          const n = v.chukan;
-          const per = [];
-          for (let k = 0; k < n; k++) {
-            if (topics.length >= n) per.push(topics.slice(Math.floor(k * topics.length / n), Math.floor((k + 1) * topics.length / n)));
-            else per.push(topics[k] ? [topics[k]] : ['○○○○']);
-          }
+          const per = splitTopics(topics, v.chukan);
           let at = mid[mid.length - 1];
           const news = per.map((ts, k) => {
             const r = clone(mid[0]);
@@ -1805,6 +1824,35 @@
         }
       }
       // 業務内容の表の「打合せ・協議」の備考は上で入れた
+    }
+
+    // ---- 6.2 照査計画（表－6）：照査の回数の行（業務計画書作成段階・中間打合せ段階（○回目）・報告書作成段階） ----
+    {
+      const tbl = tbls().find(t => headIdx(t, /段階/) >= 0 && headIdx(t, /照査内容/) >= 0);
+      if (tbl) {
+        const rs = rows(tbl).slice(1);
+        const iNo = headIdx(tbl, /回数/), iSt = headIdx(tbl, /段階/), iTx = headIdx(tbl, /照査内容/);
+        const stages = shosaStages(v.shosa);
+        const mids = stages.length - 2;
+        // 中間の照査ごとに、その段階までに終わる作業（表－5 の中間打合せと同じ分け方）
+        const topics = workItems.filter(i => !isPlan(i.title) && !isReport(i.title) && !isCheck(i.title)).map(i => i.title);
+        const per = mids > 0 ? splitTopics(topics, mids) : [];
+        const proto = st => rs.find(r => (/計画書/.test(st) ? /計画書/ : /報告書/.test(st) ? /報告書/ : /中間/).test(cellText(cells(r)[iSt]))) || rs[Math.min(1, rs.length - 1)];
+        const news = stages.map((st, k) => {
+          const r = clone(proto(st));
+          const c = cells(r);
+          setCellLines(c[iSt], /（/.test(st) ? [st.replace(/（.*$/, ''), st.replace(/^[^（]*/, '')] : [st]);
+          if (iTx >= 0) setCellLines(c[iTx], /計画書/.test(st) ? ['・業務計画書（業務の内容・工程・実施体制）']
+            : /報告書/.test(st) ? ['・報告書・設計図・数量計算書の整合']
+              : per[k - 1].map(t => /[○〇]/.test(t) ? '・○○○○' : `・${t}の成果`));
+          return r;
+        });
+        const at = rs[rs.length - 1].nextSibling;
+        for (const r of news) tbl.insertBefore(r, at);
+        for (const r of rs) removeEl(r, null);
+        if (iNo >= 0) rows(tbl).slice(1).forEach((r, k) => setCellLines(cells(r)[iNo], [String(k + 1)]));
+        done();
+      }
     }
 
     // 打合せ・照査の予定日（フローチャート・工程表作成ツールの工程表から）
@@ -1912,6 +1960,16 @@
     zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     return { blob, filled, left };
+  }
+
+  // 作業の項目を n 回の打合せ・照査に分ける（少ないときは 1 つずつ、足りない回は ○○○○）
+  function splitTopics(topics, n) {
+    const per = [];
+    for (let k = 0; k < n; k++) {
+      if (topics.length >= n) per.push(topics.slice(Math.floor(k * topics.length / n), Math.floor((k + 1) * topics.length / n)));
+      else per.push(topics[k] ? [topics[k]] : ['○○○○']);
+    }
+    return per;
   }
 
   // 2.2 実施方針の本文：「○○○○」の所に、特記仕様書から抜き出した【作業内容】【条件】【数量】【留意事項】を入れる
@@ -2302,11 +2360,15 @@
     const notes = [];
     if (tasks.length) {
       const at = f => tasks[Math.min(tasks.length - 1, Math.max(0, Math.round(f * (tasks.length - 1))))].e;
-      [tasks[0].e, at(1 / 3), at(2 / 3), b - 7].filter((x, i, arr) => arr.indexOf(x) === i)
-        .forEach((d, i) => notes.push({ name: `照査${CIRC[i]}`, s: d }));
-      const n = v.chukan === null ? 1 : v.chukan, m0 = a + 7, m1 = b - 3;
+      const n = v.chukan, m0 = a + 7, m1 = b - 3;
       const ms = [m0, ...Array.from({ length: n }, (_, i) => Math.round(m0 + (m1 - m0) * (i + 1) / (n + 1))), m1];
       ms.forEach((d, i) => notes.push({ name: `打合せ${CIRC[i] || i + 1}`, s: d, d: 1 }));
+      // 照査：業務計画書（計画準備のおわり）・中間（中間打合せと同じ回数なら、その打合せの 2 日前。ほかは作業の区切り）・報告書（納品の 7 日前）
+      const ns = v.shosa, mids = ns - 2;
+      const sd = ns <= 1 ? [b - 7] : [tasks[0].e,
+        ...Array.from({ length: Math.max(0, mids) }, (_, k) => mids === n ? ms[k + 1] - 2 : at((k + 1) / (mids + 1))), b - 7];
+      sd.map((d, i) => Math.max(a, d + (i && d <= sd[i - 1] ? i : 0)))
+        .forEach((d, i) => notes.push({ name: `照査${CIRC[i] || i + 1}`, s: d }));
     }
     const rows = [];
     tasks.forEach((t, k) => {
@@ -2912,7 +2974,10 @@
     await fkDraft();
     try { fk.win.eval("setView('plan')"); } catch (e) { }
   });
-  for (const id of ['f-gyomu', 'f-from', 'f-to', 'f-chukan', 'f-nengetsu']) $(id).addEventListener('input', fkLater);
+  for (const id of ['f-gyomu', 'f-from', 'f-to', 'f-chukan', 'f-shosa', 'f-nengetsu']) $(id).addEventListener('input', fkLater);
+  $('f-chukan').addEventListener('input', countShow);
+  $('f-shosa').addEventListener('input', () => { shosaUser = $('f-shosa').value !== ''; countShow(); });
+  countShow();
   for (const id of ['f-from', 'f-to']) $(id).addEventListener('input', () => kikanShow(state.spec));
   renderItems();
   for (const id of ['f-basho', 'f-shi', 'f-hatchu']) $(id).addEventListener('input', emgLater);

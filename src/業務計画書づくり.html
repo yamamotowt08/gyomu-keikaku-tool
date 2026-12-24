@@ -77,15 +77,22 @@
   .fk-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
   .fk-bar .grow { flex: 1 1 18em; color: var(--sub); font-size: .85rem; }
   .fk-overlay iframe { flex: 1; border: 0; width: 100%; background: #fff; }
-  .details { margin-top: 8px; font-size: .88rem; }
-  .details > p { margin: 0 0 4px; color: var(--sub); }
-  .details details { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; margin-top: 4px; background: var(--soft); }
-  .details summary { cursor: pointer; font-weight: bold; }
-  .details summary .q { font-weight: normal; color: var(--sub); margin-left: 6px; }
-  .details dl { margin: 4px 0 6px; display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 2px 8px; }
-  .details dt { color: var(--sub); }
-  .details dd { margin: 0; }
-  .details ul { margin: 0; padding-left: 1.2em; }
+  .note { color: var(--sub); font-size: .85rem; margin: 4px 0 0; }
+  .kikan input[type=date] { flex: 0 1 11em; }
+  .items { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .items th { text-align: left; color: var(--sub); font-size: .82rem; font-weight: bold; padding: 2px 4px; }
+  .items td { padding: 3px 4px; vertical-align: middle; border-top: 1px solid var(--line); }
+  .items tr.sub td { border-top: none; padding: 0 4px 8px; }
+  .items input { padding: 4px 8px; font-size: .9rem; }
+  .items td.u { width: 5.5em; } .items td.n { width: 5em; } .items td.b { width: 30%; }
+  .items td.ops { white-space: nowrap; width: 1%; }
+  .items td.ops button { padding: 3px 7px; font-weight: normal; font-size: .82rem; }
+  .items td.ops button.boxbtn.none { color: var(--ng); border-color: var(--ng); }
+  .items textarea { font-size: .88rem; }
+  .items dl { margin: 6px 0 0; display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 2px 8px; font-size: .85rem; }
+  .items dt { color: var(--sub); }
+  .items dd { margin: 0; }
+  .items dd ul { margin: 0; padding-left: 1.2em; }
   .people { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .people th { text-align: left; color: var(--sub); font-size: .82rem; font-weight: bold; padding: 4px 6px; }
   .people td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: middle; }
@@ -124,6 +131,11 @@
     .form > label { padding-top: 8px; }
     .kasen { grid-template-columns: auto minmax(0, 1fr); }
     .people th:nth-child(2), .people td:nth-child(2) { display: none; }
+    .items thead { display: none; }
+    .items tr.main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+    .items tr.main td { border: none; padding: 0; width: auto !important; }
+    .items tr.main td.t, .items tr.main td.b, .items tr.main td.ops { grid-column: 1 / -1; }
+    .items tr.sub { display: block; } .items tr.sub td { display: block; }
     .emg thead { display: none; }
     .emg tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
     .emg td { border: none; padding: 0; width: auto !important; }
@@ -167,9 +179,16 @@
       <div class="form">
         <label for="f-gyomu">業務名</label><input type="text" id="f-gyomu">
         <label for="f-mokuteki">業務の目的</label><textarea id="f-mokuteki" rows="3"></textarea>
-        <label for="f-naiyo">業務の内容</label>
-        <div><textarea id="f-naiyo" rows="7" placeholder="1 行に 1 つ（例：現地踏査）"></textarea>
-          <div id="details" class="details" hidden></div></div>
+        <label>業務の内容</label>
+        <div>
+          <table class="items" id="items">
+            <thead><tr><th>業務項目</th><th>単位</th><th>数量</th><th>備考</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <datalist id="unitList"><option value="式"><option value="m"><option value="km"><option value="箇所"><option value="断面"><option value="基"><option value="橋"><option value="回"><option value="ha"><option value="km²"></datalist>
+          <div class="row-btns"><button type="button" id="itemAdd">＋ 項目を足す</button>
+            <span class="note">「表－1 業務内容一覧」と、「2.2 実施方針」の見出し・＜特記仕様書＞の箱に入ります。「箱の文」で、箱に入れる文を直したり入れたりできます。</span></div>
+        </div>
         <label for="f-basho">業務の場所</label><input type="text" id="f-basho">
         <label for="f-kasen">河川</label>
         <div class="kasen">
@@ -180,7 +199,8 @@
         </div>
         <label for="f-hatchu">発注者</label><input type="text" id="f-hatchu">
         <label for="f-from">履行期間</label>
-        <div class="inline"><input type="text" id="f-from" placeholder="契約の日"><span>から</span><input type="text" id="f-to" placeholder="令和9年2月26日"><span>まで</span></div>
+        <div><div class="inline kikan"><input type="date" id="f-from" aria-label="履行期間のはじめ"><span>から</span><input type="date" id="f-to" aria-label="履行期間のおわり"><span>まで</span></div>
+          <p class="note" id="kikanNote">はじめが空のときは「契約の日」から。特記仕様書に書かれていないときは、ここで入れてください（工程表の月はここから決まります）。</p></div>
         <label for="f-chukan">打合せ</label>
         <div class="inline"><span>中間</span><input type="number" id="f-chukan" min="0" max="20"><span>回（ほかに、業務の始めと納品のときに 1 回ずつ）</span></div>
         <label for="f-taiyo">貸与資料</label><textarea id="f-taiyo" rows="4" placeholder="1 行に 1 つ"></textarea>
@@ -242,7 +262,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.4.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.5.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
   </footer>
 </main>
@@ -1225,29 +1245,88 @@
   function fillForm(v) {
     const put = (id, val) => { if (val !== undefined && val !== null && String(val) !== '') $(id).value = val; };
     put('f-gyomu', v.gyomu); put('f-mokuteki', v.mokuteki);
-    put('f-naiyo', v.items.map(i => i.title).join('\n'));
+    if (v.items.length) { items = v.items.map(itemFrom); renderItems(); }
     put('f-basho', v.basho); put('f-kyu', v.kyu); put('f-suikei', v.suikei); put('f-kasen', v.kasen); put('f-shi', v.shi);
-    put('f-hatchu', v.hatchu); put('f-from', v.from); put('f-to', v.to); put('f-chukan', v.chukan);
+    put('f-hatchu', v.hatchu); put('f-from', isoDate(v.from)); put('f-to', isoDate(v.to, true)); put('f-chukan', v.chukan);
+    kikanShow(v);
     put('f-taiyo', v.taiyo.join('\n'));
-    showDetails();
     fkLater();
     emgLater(true);
   }
-  // 業務の内容の項目ごとに、特記仕様書から抜き出した中身を見せる
-  const DETAIL_LABEL = [['work', '作業内容'], ['cond', '条件'], ['qty', '数量'], ['note', '留意事項']];
-  function showDetails() {
-    const box = $('details');
-    const sp = state.spec;
-    const byTitle = new Map((sp ? sp.items : []).map(i => [key(i.title), i]));
-    const its = lines($('f-naiyo').value).map(t => byTitle.get(key(t))).filter(i => i && i.detail && DETAIL_LABEL.some(([k]) => i.detail[k].length));
-    box.hidden = !its.length;
-    if (!its.length) { box.innerHTML = ''; return; }
-    box.innerHTML = '<p>項目ごとの中身（特記仕様書から抜き出したもの。業務内容の表と 2.2 実施方針の下書きに入れます）</p>' + its.map(i => {
-      const d = i.detail;
-      return `<details><summary>${esc(i.title)}<span class="q">${esc(d.unit === '式' ? '1式' : d.num + d.unit)}</span></summary><dl>` +
-        DETAIL_LABEL.filter(([k]) => d[k].length).map(([k, n]) => `<dt>${n}</dt><dd><ul>${d[k].map(x => `<li>${esc(x)}</li>`).join('')}</ul></dd>`).join('') + '</dl></details>';
-    }).join('');
+  // 履行期間：「令和9年2月26日」→「2027-02-26」（日がないときは、上旬＝10 日・中旬＝20 日・ほかは月の終わり。はじめは 1 日）
+  function isoDate(s, end) {
+    const p = parseDate(s || '');
+    if (!p) return '';
+    let d = p.d;
+    if (!d) d = /上旬/.test(s) ? 10 : /中旬/.test(s) ? 20 : end ? new Date(Date.UTC(p.y, p.m, 0)).getUTCDate() : 1;
+    return `${p.y}-${String(p.m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   }
+  // 「2027-02-26」→「令和9年2月26日」
+  const warekiDate = s => { const p = parseDate(s || ''); return p && p.d ? `${wareki(p.y, p.m)}${p.d}日` : ''; };
+  function kikanShow(v) {
+    const a = warekiDate($('f-from').value), b = warekiDate($('f-to').value);
+    const src = v && (v.from || v.to) ? `特記仕様書：${v.from ? v.from + 'から' : ''}${v.to ? v.to + 'まで' : ''}。` : '';
+    $('kikanNote').textContent = b ? `${src}業務計画書には「${a || '契約の日'}から${b}まで」と入れます。`
+      : `${src}はじめが空のときは「契約の日」から。特記仕様書に書かれていないときは、ここで入れてください（工程表の月はここから決まります）。`;
+  }
+
+  // 業務の内容（表－1 業務内容一覧と、2.2 実施方針の見出し・＜特記仕様書＞の箱に入る）
+  const DETAIL_LABEL = [['work', '作業内容'], ['cond', '条件'], ['qty', '数量'], ['note', '留意事項']];
+  let items = [];   // { title, unit, num, note, box（箱の文）, box0（特記仕様書から読んだ文）, src（特記仕様書の項目）, open }
+  const naiyoTitles = () => items.map(i => i.title.trim()).filter(Boolean);
+  function itemFrom(it) {
+    const d = it.detail || analyzeItem(it);
+    const extra = d.qty.filter(q => !(d.unit !== '式' && key(q).includes(key(d.num + d.unit))));
+    const box = (it.body || []).join('\n');
+    return { title: it.title, unit: d.unit, num: String(d.num), note: extra.length ? shorten(extra.join('、'), 50) : '', box, box0: box, src: it, open: false };
+  }
+  const blankItem = () => ({ title: '', unit: '式', num: '1', note: '', box: '', box0: '', src: null, open: true });
+  function renderItems() {
+    const tb = $('items').tBodies[0];
+    tb.innerHTML = items.map((u, i) => {
+      const d = u.src && u.src.detail && u.box === u.box0 ? u.src.detail : null;
+      const dl = d && DETAIL_LABEL.some(([k]) => d[k].length) ? '<dl>' + DETAIL_LABEL.filter(([k]) => d[k].length)
+        .map(([k, n]) => `<dt>${n}</dt><dd><ul>${d[k].map(x => `<li>${esc(x)}</li>`).join('')}</ul></dd>`).join('') + '</dl>' : '';
+      return `<tr class="main" data-i="${i}"><td class="t"><input type="text" data-f="title" value="${esc(u.title)}" placeholder="例：現地踏査" aria-label="${i + 1} 番目の業務項目"></td>` +
+        `<td class="u"><input type="text" data-f="unit" value="${esc(u.unit)}" list="unitList" aria-label="単位"></td>` +
+        `<td class="n"><input type="text" data-f="num" value="${esc(u.num)}" aria-label="数量"></td>` +
+        `<td class="b"><input type="text" data-f="note" value="${esc(u.note)}" placeholder="備考" aria-label="備考"></td>` +
+        `<td class="ops"><button type="button" class="boxbtn${u.box.trim() ? '' : ' none'}" data-a="open" aria-expanded="${u.open}">${u.box.trim() ? '箱の文' : '箱の文を入れる'} ${u.open ? '▴' : '▾'}</button>` +
+        `<button type="button" data-a="up" title="上へ" aria-label="上へ"${i ? '' : ' disabled'}>↑</button><button type="button" data-a="down" title="下へ" aria-label="下へ"${i < items.length - 1 ? '' : ' disabled'}>↓</button>` +
+        `<button type="button" data-a="del" title="消す" aria-label="消す">×</button></td></tr>` +
+        `<tr class="sub" data-i="${i}"${u.open ? '' : ' hidden'}><td colspan="5"><textarea data-f="box" rows="${Math.min(10, Math.max(3, u.box.split('\n').length + 1))}" ` +
+        `placeholder="＜特記仕様書＞の箱に入れる文（1 行に 1 段落。特記仕様書の文を貼り付けてもかまいません）" aria-label="${esc(u.title || '業務項目')}の箱の文">${esc(u.box)}</textarea>` +
+        (dl ? `<p class="note">特記仕様書から抜き出した中身（2.2 の本文の下書きに入ります）</p>${dl}` : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="note">「＋ 項目を足す」で業務の項目を入れてください。</td></tr>';
+  }
+  $('items').addEventListener('input', e => {
+    const f = e.target.dataset.f, tr = e.target.closest('tr[data-i]');
+    if (!f || !tr) return;
+    const u = items[+tr.dataset.i];
+    u[f] = e.target.value;
+    if (f === 'box') {
+      const b = $('items').querySelector(`tr.main[data-i="${tr.dataset.i}"] .boxbtn`);
+      b.classList.toggle('none', !u.box.trim()); b.firstChild.textContent = (u.box.trim() ? '箱の文' : '箱の文を入れる') + ' ▴';
+    }
+    if (f === 'title') fkLater();
+  });
+  $('items').addEventListener('click', e => {
+    const a = e.target.closest('button[data-a]');
+    if (!a) return;
+    const i = +a.closest('tr[data-i]').dataset.i, act = a.dataset.a;
+    if (act === 'open') items[i].open = !items[i].open;
+    else if (act === 'up' && i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]];
+    else if (act === 'down' && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
+    else if (act === 'del') { if (items[i].box.trim() && !confirm(`「${items[i].title || '業務項目'}」を消しますか？`)) return; items.splice(i, 1); }
+    renderItems();
+    if (act !== 'open') fkLater();
+    const q = $('items').querySelector(`tr[data-i="${act === 'up' ? i - 1 : act === 'down' ? i + 1 : i}"] ${act === 'open' && items[i] && items[i].open ? 'textarea' : 'button[data-a="' + act + '"]'}`);
+    if (q && !q.disabled) q.focus();
+  });
+  $('itemAdd').addEventListener('click', () => {
+    items.push(blankItem()); renderItems();
+    $('items').querySelector(`tr.main[data-i="${items.length - 1}"] input`).focus();
+  });
   function showPeople() {
     const tb = $('people').tBodies[0];
     tb.innerHTML = '';
@@ -1279,7 +1358,7 @@
     const sum = box.querySelector('summary'), opts = box.querySelector('.opts');
     const show = () => { sum.textContent = fields[i].length ? fields[i].join('、') : '選ぶ'; sum.classList.toggle('none', !fields[i].length); };
     const fill = () => {
-      const work = lines($('f-naiyo').value).filter(t => !isMeet(t));
+      const work = naiyoTitles().filter(t => !isMeet(t));
       const all = [...new Set([...FIELD_BASE, ...work, ...fields[i]])];
       opts.innerHTML = all.map((t, k) => `<label><input type="checkbox" value="${esc(t)}"${fields[i].includes(t) ? ' checked' : ''}> ${esc(t)}</label>`).join('') +
         `<div class="free"><input type="text" placeholder="ほかのことば（例：水理計算）" aria-label="担当分野を足す"><button type="button">足す</button></div>`;
@@ -1318,14 +1397,17 @@
     const v = {
       gyomu: $('f-gyomu').value.trim(), mokuteki: $('f-mokuteki').value.trim(), basho: $('f-basho').value.trim(),
       kyu: $('f-kyu').value.trim(), suikei: $('f-suikei').value.trim(), kasen: $('f-kasen').value.trim(), shi: $('f-shi').value.trim(),
-      hatchu: $('f-hatchu').value.trim(), from: $('f-from').value.trim(), to: $('f-to').value.trim(),
+      hatchu: $('f-hatchu').value.trim(), from: warekiDate($('f-from').value), to: warekiDate($('f-to').value),
       chukan: $('f-chukan').value === '' ? null : Math.max(0, Math.min(20, parseInt($('f-chukan').value, 10) || 0)),
       taiyo: lines($('f-taiyo').value), nengetsu: $('f-nengetsu').value.trim(),
     };
     const sp = state.spec || { items: [], stds: [], seika: null, pref: '' };
-    const byTitle = new Map(sp.items.map(i => [key(i.title), i]));
-    v.items = lines($('f-naiyo').value).map((t, k) => byTitle.get(key(t)) || { no: '', title: t, body: [] })
-      .map(i => ({ ...i, title: i.title }));
+    // 業務の内容：画面の表（箱の文を直したときは、本文の下書きもその文から作り直す）
+    v.items = items.filter(u => u.title.trim()).map(u => {
+      const base = u.src || { no: '', title: u.title, body: [] };
+      const same = u.box === u.box0 && u.title.trim() === base.title;
+      return Object.assign({}, base, { title: u.title.trim(), body: lines(u.box), detail: same ? base.detail : undefined, ui: u });
+    });
     v.stds = sp.stds; v.seika = sp.seika;
     const pm = /^(.{1,4}?[都道府県])/.exec(v.hatchu);
     v.pref = pm ? pm[1] : sp.pref || '';
@@ -1343,7 +1425,8 @@
   // =====================================================================
   //  ひな形に入れる
   // =====================================================================
-  const isMeet = t => /打合せ|打ち合わせ|協議/.test(t) && !/検討|設計/.test(t);
+  // 打合せの項目（「打合せ」「打合せ協議」「協議」だけ。「関係機関協議資料作成」のような作業は入れない）
+  const isMeet = t => (/打合せ|打ち合わせ|打合わせ/.test(t) || /^(業務)?協議$/.test(key(t))) && !/検討|設計|資料作成/.test(t);
   const isCheck = t => /^照査$|照査(業務)?$/.test(key(t));
   const isPlan = t => /計画準備|設計計画|業務計画/.test(t);
   const isReport = t => /報告書/.test(t);
@@ -1501,7 +1584,7 @@
     {
       const ps = nextPs(findHead('履行期間'));
       const a = ps.find(p => /^自/.test(pText(p).trim())), b = ps.find(p => /^至/.test(pText(p).trim()));
-      if (a && v.from) { setPText(a, `自：${v.from}`); done(); }
+      if (a && (v.from || v.to)) { setPText(a, `自：${v.from || '契約の日'}`); done(); }
       if (b && v.to) { setPText(b, `至：${v.to}`); done(); }
     }
     {
@@ -1533,16 +1616,18 @@
           const r = clone(proto);
           const c = cells(r);
           setCellLines(c[0], [`${k + 1}.${it.title}`]);
-          const d = it.detail || analyzeItem(it);
-          if (iU >= 0 && c[iU]) setCellLines(c[iU], [d.unit]);
-          if (iN >= 0 && c[iN]) setCellLines(c[iN], [d.num]);
-          // 備考：表の数量のほかに読み取れた数量（代表 3 断面・1 タイプ など）
-          const extra = d.qty.filter(q => !(d.unit !== '式' && key(q).includes(key(d.num + d.unit))));
-          if (iB >= 0 && c[iB] && extra.length) setCellLines(c[iB], [shorten(extra.join('、'), 50)]);
+          // 単位・数量・備考は 2 の画面の表のとおり（はじめは、特記仕様書から読み取れた数量）
+          const u = it.ui || itemFrom(it);
+          if (iU >= 0 && c[iU]) setCellLines(c[iU], [u.unit.trim()]);
+          if (iN >= 0 && c[iN]) setCellLines(c[iN], [u.num.trim()]);
+          if (iB >= 0 && c[iB]) setCellLines(c[iB], u.note.trim() ? [u.note.trim()] : []);
           tbl.insertBefore(r, anchor);
         });
         for (const r of itemRows) removeEl(r, null);
-        if (meetRow && meetNote) { const c = cells(meetRow); setCellLines(c[c.length - 1], [meetNote]); }
+        // 打合せの行：画面の表に打合せの項目があって備考を入れていればそれを、なければ回数
+        const meetUi = v.items.find(i => isMeet(i.title) && i.ui);
+        const mNote = meetUi && meetUi.ui.note.trim() || meetNote;
+        if (meetRow && mNote) { const c = cells(meetRow); setCellLines(c[c.length - 1], [mNote]); }
         done();
       }
     }
@@ -1641,7 +1726,7 @@
     {
       const p = top().find(p => /^履行期間：（自）/.test(pText(p).trim()));
       if (p && (v.from || v.to)) {
-        setPText(p, `履行期間：（自）${v.from || '令和○年○月○日'}  （至）${v.to || '令和○年○月○日'}`); done();
+        setPText(p, `履行期間：（自）${v.from || '契約の日'}  （至）${v.to || '令和○年○月○日'}`); done();
         const t = scheduleTable(doc, v, workItems);
         if (t) { body.insertBefore(t, p.nextSibling); done(); }
       }
@@ -2263,10 +2348,11 @@
     const span = ps.length ? `${wareki(dayYMD(Math.min(...ps.map(p => p.s))).y, dayYMD(Math.min(...ps.map(p => p.s))).m)}〜${wareki(dayYMD(Math.max(...ps.map(p => p.e))).y, dayYMD(Math.max(...ps.map(p => p.e))).m)}` : '';
     $('fkInfo').textContent = `${fk.edited ? '直したもの' : '業務の内容から作った下書き'}を入れます。\n工程表：${r.items.length} 行（${span}）` +
       (r.errors.length ? `\n工程表に直す所があります：${r.errors[0]}` : '') +
-      (fk.edited ? '\n業務の内容を変えたときは、「直す」の画面の「業務の内容から作り直す」を押してください。' : '');
+      (fk.edited ? '\n業務の内容を変えたときは、「直す」の画面の「業務の内容から作り直す」を押してください。' : '') +
+      ($('f-to').value ? '' : '\n履行期間のおわりが入っていないので、仮に 5 か月で作っています。2 の「履行期間」に入れると、工程表が業務計画書に入ります。');
   }
   async function fkDraft() {
-    if (!state.spec && !lines($('f-naiyo').value).length) return null;
+    if (!naiyoTitles().length) return null;
     const v = current();
     if (!v.items.length) return null;
     try { fk.result = fkTake(await fkFill(v)); fk.edited = false; }
@@ -2770,6 +2856,7 @@
       const nm = `業務計画書_${(v.gyomu || '新しい業務').replace(/[\\/:*?"<>|]/g, '').slice(0, 60)}.docx`;
       download(r.blob, nm);
       setResult(`「${nm}」を作りました（${r.filled} か所 入れました）。` +
+        (v.to ? '' : '\n履行期間のおわりが入っていないので、工程表（表－3）は入れていません。2 の「履行期間」に入れてから作り直してください。') +
         (r.left ? `\nまだ「○○」のままの所が ${r.left} か所あります。Word で「○○」を検索して、書き足してください（${v.fk ? '' : '業務フローの図・'}実施方針の本文・クリティカルポイントなど）。` : '') +
         '\nWord で開くと「フィールドを更新しますか」と出るので「はい」を押してください（目次と図表の番号がそろいます）。');
     } catch (e) {
@@ -2825,8 +2912,9 @@
     await fkDraft();
     try { fk.win.eval("setView('plan')"); } catch (e) { }
   });
-  for (const id of ['f-gyomu', 'f-naiyo', 'f-from', 'f-to', 'f-chukan', 'f-nengetsu']) $(id).addEventListener('input', fkLater);
-  $('f-naiyo').addEventListener('input', showDetails);
+  for (const id of ['f-gyomu', 'f-from', 'f-to', 'f-chukan', 'f-nengetsu']) $(id).addEventListener('input', fkLater);
+  for (const id of ['f-from', 'f-to']) $(id).addEventListener('input', () => kikanShow(state.spec));
+  renderItems();
   for (const id of ['f-basho', 'f-shi', 'f-hatchu']) $(id).addEventListener('input', emgLater);
   $('emgPlace').addEventListener('input', () => { placeUser = !!$('emgPlace').value.trim(); EMG_ROWS.forEach(([k]) => emgLink(k)); });
   $('emgPlace').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); emgSearch(); } });

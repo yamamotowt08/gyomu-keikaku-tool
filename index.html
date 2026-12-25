@@ -94,6 +94,13 @@
   .items dd { margin: 0; }
   .items dd ul { margin: 0; padding-left: 1.2em; }
   select.auto { width: auto; max-width: 100%; }
+  .checks summary { cursor: pointer; padding-top: 6px; }
+  .checks h4 { margin: 8px 0 2px; font-size: .85rem; color: var(--sub); }
+  .checks label { display: flex; gap: 6px; align-items: flex-start; font-size: .9rem; padding: 2px 0; }
+  .checks label input { margin-top: .35em; flex: none; }
+  .checks .free { display: flex; gap: 6px; margin-top: 8px; }
+  .checks .free input { flex: 1 1 auto; width: auto; }
+  .checks .free button { flex: none; white-space: nowrap; padding: 5px 14px; }
   .shokan { margin-top: 8px; }
   .shokan select { width: auto; flex: 0 1 18em; }
   .people { width: 100%; border-collapse: collapse; font-size: .92rem; }
@@ -215,6 +222,12 @@
         <div><div class="inline"><span>中間</span><input type="number" id="f-chukan" min="0" max="20" value="1"><span>回</span><span class="note" id="meetNote"></span></div></div>
         <label for="f-shosa">照査</label>
         <div><div class="inline"><input type="number" id="f-shosa" min="1" max="20" value="3"><span>回</span><span class="note" id="shosaNote"></span></div></div>
+        <label>品質確保の<br>チェック項目</label>
+        <div><details class="checks" id="checks"><summary id="checksSum"></summary>
+            <p class="note">入れる項目にチェックしてください（「表－6 品質確保に向けたチェック項目」に、この順で番号を振って入ります）。</p>
+            <div id="checksList"></div>
+            <div class="free"><input type="text" id="checkNew" placeholder="ほかの項目（例：設計図の寸法と数量計算の値が合っているか。）" aria-label="チェック項目を足す"><button type="button" id="checkAdd">足す</button></div>
+          </details></div>
         <label for="f-taiyo">貸与資料</label><textarea id="f-taiyo" rows="4" placeholder="1 行に 1 つ"></textarea>
         <label for="f-nengetsu">表紙の年月</label><input type="text" id="f-nengetsu" placeholder="令和8年12月">
       </div>
@@ -276,7 +289,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.8.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.9.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
     <span id="dl" hidden><br>ダウンロード：<a href="download/GyomuKeikaku.zip">アプリ（EXE）</a>　<a href="download/gyomu-keikaku-html.zip">HTML 版</a></span>
   </footer>
@@ -1340,11 +1353,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     state.tpl = { name: file.name.replace(/\.(doc|dotx)$/i, '.docx'), buf };
     try { localStorage.setItem(TPL_KEY, JSON.stringify({ name: state.tpl.name, b64: toB64(buf) })); } catch (e) { }
     setSlot('tpl', 'ok', `${state.tpl.name}（次からもこのひな形を使います）`);
+    await readTplChecks(buf);
   }
   async function restoreTpl() {
     try {
       const s = JSON.parse(localStorage.getItem(TPL_KEY) || 'null');
-      if (s && s.b64) { state.tpl = { name: s.name, buf: fromB64(s.b64) }; setSlot('tpl', 'ok', `${s.name}（前に入れたひな形）`); }
+      if (s && s.b64) { state.tpl = { name: s.name, buf: fromB64(s.b64) }; setSlot('tpl', 'ok', `${s.name}（前に入れたひな形）`); readTplChecks(state.tpl.buf); }
     } catch (e) { }
     refresh();
   }
@@ -1458,6 +1472,77 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (n <= 1) return ['報告書作成段階'];
     return ['業務計画書作成段階', ...Array.from({ length: n - 2 }, (_, k) => `中間打合せ段階（${k + 1}回目）`), '報告書作成段階'];
   }
+
+  // 品質確保に向けたチェック項目（6.4 の表）：ひな形の表の項目（はじめから入れる）と、よく使う項目の候補。自分の項目も足せる
+  const CHECK_BASE = [
+    '活用した技術基準や文献等の出典先が、それぞれの成果に記載され、わかりやすく整理されているか。',
+    '調査・計画時の配慮事項、ポイントや品質を高めるための提案が別途、引き継ぎ事項として整理されているか。',
+    '業務遂行段階での指示事項が漏れなく整理されているか。',
+    '誤字・脱漏、記載ミスなどがないか。',
+    '理解しづらい文章表現などがなく、わかりやすい成果となっているか。',
+    '個々の説明において、図や表を活用するなどわかりやすい説明となっているか。',
+    '全体的な構成や説明の流れが業務の目的と成果への導きとして適切にとりまとめられているか。',
+    '成果品のチェック方法に工夫が見られたか。',
+    '成果品は、独自に設定した社内基準を満足し、精度の向上に繋がっているか。\n（※○○業務に特化した社内基準）',
+  ];
+  const CHECK_MORE = [
+    ['設計', '設計条件（荷重・地盤・水位など）が、根拠とともに整理されているか。'],
+    ['設計', '設計計算書・設計図・数量計算書の整合がとれているか。'],
+    ['設計', '現地踏査で確認した現地の条件が、設計に反映されているか。'],
+    ['設計', '施工性・経済性・維持管理を考えた比較検討がされているか。'],
+    ['設計', '打合せでの指示事項や関係機関との協議結果が、成果に反映されているか。'],
+    ['設計', '数量計算が数量算出要領に沿って行われ、計算の根拠がわかるようになっているか。'],
+    ['河川', '計画高水位・計画河床高など、河川計画の条件と整合しているか。'],
+    ['河川', '河川管理施設等構造令などの基準に適合しているか。'],
+    ['河川', '流下能力やせき上げなど、治水上の影響を確認しているか。'],
+    ['調査・検討', '調査・解析の方法と前提条件が明記されているか。'],
+    ['調査・検討', '検討結果の根拠となるデータや出典が示されているか。'],
+    ['納品', '電子納品要領に沿って成果品が作成され、電子納品チェックシステムでエラーがないか。'],
+  ];
+  let checks = [];   // { text, on, group }
+  function setChecks(base) {
+    const user = checks.filter(c => c.group === 'ほかの項目');
+    checks = [...base.map(t => ({ text: t, on: true, group: 'ひな形の項目' })),
+      ...CHECK_MORE.filter(([, t]) => !base.some(b => key(b) === key(t))).map(([g, t]) => ({ text: t, on: false, group: g })), ...user];
+    renderChecks();
+  }
+  function renderChecks() {
+    const n = checks.filter(c => c.on).length;
+    $('checksSum').textContent = `${n} 項目を入れます（表－6 品質確保に向けたチェック項目）。ここを押すと、項目を選べます`;
+    let last = '';
+    $('checksList').innerHTML = checks.map((c, i) => {
+      const h = c.group !== last ? `<h4>${esc(c.group === 'ひな形の項目' ? 'ひな形の項目' : c.group === 'ほかの項目' ? '足した項目' : `よく使う項目（${c.group}）`)}</h4>` : '';
+      last = c.group;
+      return `${h}<label><input type="checkbox" data-i="${i}"${c.on ? ' checked' : ''}> <span>${esc(c.text).replace(/\n/g, '<br>')}</span></label>`;
+    }).join('');
+  }
+  // ひな形の「品質確保に向けたチェック項目」の表の項目を読む（なければ、ダミーのひな形と同じ 9 項目）
+  async function readTplChecks(buf) {
+    try {
+      const d = parseXml(await (await JSZip.loadAsync(buf)).file('word/document.xml').async('string'));
+      const tbl = [...d.getElementsByTagNameNS(W, 'tbl')].find(t => { const r = kids(t, 'tr')[0]; return r && kids(r, 'tc').some(tc => /チェック項目/.test(cellText(tc))); });
+      if (tbl) {
+        const iTx = kids(kids(tbl, 'tr')[0], 'tc').findIndex(tc => /チェック項目/.test(cellText(tc)));
+        const ts = kids(tbl, 'tr').slice(1).map(r => (kids(r, 'tc')[iTx] ? kids(kids(r, 'tc')[iTx], 'p').map(pText).map(x => x.trim()).filter(Boolean).join('\n') : '')).filter(Boolean);
+        if (ts.length) return setChecks(ts);
+      }
+    } catch (e) { console.error(e); }
+    setChecks(CHECK_BASE);
+  }
+  $('checksList').addEventListener('change', e => {
+    const i = e.target.dataset.i;
+    if (i === undefined) return;
+    checks[+i].on = e.target.checked;
+    $('checksSum').textContent = `${checks.filter(c => c.on).length} 項目を入れます（表－6 品質確保に向けたチェック項目）。ここを押すと、項目を選べます`;
+  });
+  const addCheck = () => {
+    const t = $('checkNew').value.trim();
+    if (!t) return;
+    checks.push({ text: t, on: true, group: 'ほかの項目' });
+    $('checkNew').value = ''; renderChecks(); $('checkNew').focus();
+  };
+  $('checkAdd').addEventListener('click', addCheck);
+  $('checkNew').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCheck(); } });
 
   // 業務の内容（表－1 業務内容一覧と、2.2 実施方針の見出し・＜特記仕様書＞の箱に入る）
   const DETAIL_LABEL = [['work', '作業内容'], ['cond', '条件'], ['qty', '数量'], ['note', '留意事項']];
@@ -1600,6 +1685,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       return Object.assign({}, base, { title: u.title.trim(), body: lines(u.box), detail: same ? base.detail : undefined, ui: u });
     });
     v.shosa = Math.max(1, num0('f-shosa', v.chukan + 2));
+    v.checks = checks.filter(c => c.on).map(c => c.text);
     v.stds = sp.stds; v.seika = sp.seika;
     const pm = /^(.{1,4}?[都道府県])/.exec(v.hatchu);
     v.pref = pm ? pm[1] : sp.pref || '';
@@ -2058,6 +2144,28 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (t5) fillDates(t5, dates(/打合せ|協議/));
       const t6 = tbls().find(t => headIdx(t, /段階/) >= 0 && headIdx(t, /照査内容/) >= 0);
       if (t6) fillDates(t6, dates(/照査/));
+    }
+
+    // ---- 6.4 成果物の品質確保（品質確保に向けたチェック項目）：2 の画面でチェックした項目で表を作り直す ----
+    {
+      const tbl = tbls().find(t => headIdx(t, /チェック項目/) >= 0);
+      if (tbl && v.checks) {
+        const iNo = headIdx(tbl, /^No/i), iTx = headIdx(tbl, /チェック項目/);
+        const rs = rows(tbl).slice(1);
+        const proto = rs.find(r => cells(r)[iTx] && kids(cells(r)[iTx], 'p').length === 1) || rs[0];
+        // 「（※○○業務に特化した社内基準）」の ○○ は業務の種類（「護岸修正設計」など）
+        const wt = (/([^\s　・（）()「」]+?(?:設計|検討|調査|点検|計画))(?:業務|委託)/.exec(v.gyomu) || [])[1] || '';
+        const at = rs.length ? rs[rs.length - 1].nextSibling : null;
+        v.checks.forEach((t, k) => {
+          const r = clone(proto);
+          const c = cells(r);
+          if (iNo >= 0 && c[iNo]) setCellLines(c[iNo], [String(k + 1)]);
+          setCellLines(c[iTx], t.split('\n').map(x => wt ? x.replace(/[○〇]{2,}業務/, wt + '業務') : x));
+          tbl.insertBefore(r, at);
+        });
+        for (const r of rs) removeEl(r, null);
+        done();
+      }
     }
 
     // ---- 7. 成果品 ----
@@ -3190,6 +3298,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   $('f-chukan').addEventListener('input', countShow);
   $('f-shosa').addEventListener('input', () => { shosaUser = $('f-shosa').value !== ''; countShow(); });
   countShow();
+  setChecks(CHECK_BASE);
   for (const id of ['f-from', 'f-to']) $(id).addEventListener('input', () => kikanShow(state.spec));
   renderItems();
   if (location.hostname.endsWith('github.io')) $('dl').hidden = false;   // 公開ページのときだけ（会社のパソコンではリリースから落とせないので）

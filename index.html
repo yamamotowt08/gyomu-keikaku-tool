@@ -117,6 +117,7 @@
   .pgrid select { width: auto; }
   .people .tag { display: inline-block; font-size: .72rem; color: var(--sub); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; margin-left: 4px; }
   .people button.del { padding: 1px 7px; font-weight: normal; font-size: .8rem; margin-left: 4px; }
+  .people button.edit { color: var(--accent-2); }
   .shokan select { width: auto; flex: 0 1 18em; }
   .people { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .people th { text-align: left; color: var(--sub); font-size: .82rem; font-weight: bold; padding: 4px 6px; }
@@ -329,7 +330,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.11.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.12.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
     <span id="dl" hidden><br>ダウンロード：<a href="download/GyomuKeikaku.zip">アプリ（EXE）</a>　<a href="download/gyomu-keikaku-html.zip">HTML 版</a></span>
   </footer>
@@ -1443,7 +1444,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       wb = XLSX.read(text.replace(/^﻿/, ''), { type: 'string', raw: true });
     } else wb = XLSX.read(buf, { type: 'array', cellDates: false });
     const keep = state.addr ? state.addr.people.map((p, i) => ({ p, r: roles[i], f: fields[i], fs: fieldsSet[i] })).filter(x => x.p.manual) : [];
+    const edited = state.addr ? state.addr.people.filter(p => p.orig) : [];
     state.addr = readAddr(wb);
+    // 画面で直した人は、直した内容にする（Excel のもとの名前で見つける）
+    state.addr.people = state.addr.people.map(p => edited.find(e => key(e.orig) === key(p.name)) || p);
     shokanUser = false;
     roles = guessRoles(state.addr.people);
     fields = roles.map(defaultFields); fieldsSet = roles.map(() => false);
@@ -1735,7 +1739,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (!state.addr || !state.addr.people.length) { $('people').hidden = true; shokanShow(); return; }
     state.addr.people.forEach((p, i) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td><b>${esc(p.name)}</b>${p.manual ? `<span class="tag">手で足した人</span><button type="button" class="del" aria-label="${esc(p.name)}を消す" title="消す">×</button>` : ''}` +
+      tr.innerHTML = `<td><b>${esc(p.name)}</b>${p.manual ? '<span class="tag">手で足した人</span>' : p.orig ? '<span class="tag">直した人</span>' : ''}` +
+        `<button type="button" class="del edit" aria-label="${esc(p.name)}を直す" title="名前・所属・役職・資格などを直す">直す</button>` +
+        (p.manual ? `<button type="button" class="del" data-del="1" aria-label="${esc(p.name)}を消す" title="消す">×</button>` : '') +
         `<br><span class="q">${esc([p.dept, p.post].filter(Boolean).join('・'))}</span></td><td class="q">${esc(p.quals.join('、') || '―')}</td>` +
         `<td><select aria-label="${esc(p.name)}の役割">${Object.entries(ROLE).map(([k, s]) => `<option value="${k}"${roles[i] === k ? ' selected' : ''}>${s}</option>`).join('')}</select></td>` +
         `<td><details class="pick"><summary></summary><div class="opts"></div></details></td>`;
@@ -1752,7 +1758,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         if (val === 'mgr') emgLater();
       });
       fieldPick(tr.querySelector('.pick'), i);
-      const del = tr.querySelector('button.del');
+      tr.querySelector('button.edit').addEventListener('click', () => personOpen(i));
+      const del = tr.querySelector('button[data-del]');
       if (del) del.addEventListener('click', () => {
         if (!confirm(`「${p.name}」を消しますか？`)) return;
         const wasMgr = roles[i] === 'mgr';
@@ -1771,12 +1778,33 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   // 人を足す（連絡先の Excel にいない人。名前・所属・役職・資格・電話・携帯・メール・役割）
   const P_FIELDS = ['name', 'dept', 'post', 'quals', 'tel', 'mobile', 'mail'];
   $('p-role').innerHTML = Object.entries(ROLE).map(([k, t]) => `<option value="${k}"${k === 'tan' ? ' selected' : ''}>${t}</option>`).join('');
-  $('personAdd').addEventListener('click', () => {
-    $('personForm').hidden = false; $('personAdd').hidden = true; $('personMsg').textContent = '';
+  // 資格を「、」で分ける（「RCCM（河川、砂防及び海岸海洋）」のような、かっこの中の「、」では分けない）
+  function splitQuals(t) {
+    const out = []; let cur = '', depth = 0;
+    for (const ch of String(t || '')) {
+      if (/[（(]/.test(ch)) depth++;
+      if (/[）)]/.test(ch)) depth = Math.max(0, depth - 1);
+      if (/[、,，\n]/.test(ch) && !depth) { out.push(cur); cur = ''; } else cur += ch;
+    }
+    out.push(cur);
+    return out.map(x => x.trim()).filter(Boolean);
+  }
+  let editIdx = -1;   // 直している人（-1 は足すとき）
+  // i を渡すとその人を直す、渡さなければ新しく足す
+  function personOpen(i) {
+    editIdx = i === undefined ? -1 : i;
+    const p = editIdx >= 0 ? state.addr.people[editIdx] : null;
+    for (const f of P_FIELDS) $('p-' + f).value = p ? (f === 'quals' ? p.quals.join('、') : p[f] || '') : '';
+    $('p-role').value = p ? roles[editIdx] : 'tan';
+    $('personOk').textContent = p ? 'この内容にする' : '足す';
+    $('personMsg').textContent = p ? `「${p.name}」を直しています` : '';
+    $('personForm').hidden = false; $('personAdd').hidden = true;
+    $('personForm').scrollIntoView({ block: 'nearest' });
     $('p-name').focus();
-  });
+  }
+  $('personAdd').addEventListener('click', () => personOpen());
   const personClose = () => {
-    $('personForm').hidden = true; $('personAdd').hidden = false;
+    $('personForm').hidden = true; $('personAdd').hidden = false; editIdx = -1;
     for (const f of P_FIELDS) $('p-' + f).value = '';
     $('p-role').value = 'tan';
   };
@@ -1787,14 +1815,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (!state.addr) state.addr = { co: {}, offices: [], people: [] };
     const g = f => $('p-' + f).value.trim();
     const p = { name, dept: g('dept'), post: g('post'), tel: g('tel'), mobile: g('mobile'), mail: g('mail'),
-      quals: g('quals').split(/[、,，\n]+/).map(x => x.trim()).filter(Boolean), manual: true };
+      quals: splitQuals(g('quals')), manual: true };
     const val = $('p-role').value;
+    const ed = editIdx >= 0 && state.addr.people[editIdx] ? editIdx : -1;
     // 管理技術者・照査技術者は 1 人だけ（前の人は「―」にする）
-    if (val === 'mgr' || val === 'chk') roles = roles.map((r, k) => { if (r !== val) return r; if (!fieldsSet[k]) fields[k] = []; return 'none'; });
-    state.addr.people.push(p); roles.push(val); fields.push(defaultFields(val)); fieldsSet.push(false);
+    if (val === 'mgr' || val === 'chk') roles = roles.map((r, k) => { if (k === ed || r !== val) return r; if (!fieldsSet[k]) fields[k] = []; return 'none'; });
+    const wasMgr = ed >= 0 && roles[ed] === 'mgr';
+    if (ed >= 0) {
+      // 直す：Excel から読んだ人は、もとの名前（orig）を覚えておき、Excel を入れ直しても直した内容にする
+      const old = state.addr.people[ed];
+      Object.assign(p, { manual: !!old.manual, orig: old.manual ? undefined : old.orig || old.name });
+      state.addr.people[ed] = p;
+      if (roles[ed] !== val) { roles[ed] = val; if (!fieldsSet[ed]) fields[ed] = defaultFields(val); }
+    } else { state.addr.people.push(p); roles.push(val); fields.push(defaultFields(val)); fieldsSet.push(false); }
     personClose();
     showPeople(); refresh();
-    if (val === 'mgr') emgLater();
+    if (val === 'mgr' || wasMgr) emgLater();
   });
   $('personForm').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('personOk').click(); } });
 

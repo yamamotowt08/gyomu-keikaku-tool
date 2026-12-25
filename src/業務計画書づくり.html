@@ -95,6 +95,14 @@
   .items dd ul { margin: 0; padding-left: 1.2em; }
   select.auto { width: auto; max-width: 100%; }
   .checks summary { cursor: pointer; padding-top: 6px; }
+  .timg { display: grid; grid-template-columns: 92px minmax(0, 1fr) 92px; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; margin-top: 6px; cursor: pointer; }
+  .timg.on { outline: 3px solid color-mix(in srgb, var(--accent-2) 55%, transparent); }
+  .timg.over { background: var(--soft); }
+  .timg img { width: 92px; height: 70px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+  .timg .ph { width: 92px; height: 70px; display: flex; align-items: center; justify-content: center; font-size: .75rem; color: var(--sub); border: 1px dashed var(--line); border-radius: 4px; text-align: center; }
+  .timg b { display: block; font-size: .9rem; }
+  .timg .row-btns { margin-top: 4px; }
+  .timg button { padding: 3px 10px; font-weight: normal; font-size: .85rem; }
   .checks h4 { margin: 8px 0 2px; font-size: .85rem; color: var(--sub); }
   .checks label { display: flex; gap: 6px; align-items: flex-start; font-size: .9rem; padding: 2px 0; }
   .checks label input { margin-top: .35em; flex: none; }
@@ -141,6 +149,9 @@
     .form > label { padding-top: 8px; }
     .kasen { grid-template-columns: auto minmax(0, 1fr); }
     .people th:nth-child(2), .people td:nth-child(2) { display: none; }
+    .timg { grid-template-columns: 72px minmax(0, 1fr); }
+    .timg img, .timg .ph { width: 72px; height: 56px; }
+    .timg .new { grid-column: 1; grid-row: 2; }
     .items thead { display: none; }
     .items tr.main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
     .items tr.main td { border: none; padding: 0; width: auto !important; }
@@ -228,6 +239,12 @@
             <div id="checksList"></div>
             <div class="free"><input type="text" id="checkNew" placeholder="ほかの項目（例：設計図の寸法と数量計算の値が合っているか。）" aria-label="チェック項目を足す"><button type="button" id="checkAdd">足す</button></div>
           </details></div>
+        <label>ひな形の画像</label>
+        <div><details class="checks" id="tplImgs"><summary id="tplImgsSum">業務計画書のひな形を入れると、ひな形の中の画像がここに出ます</summary>
+            <p class="note">差しかえたい画像の行で「画像を選ぶ」を押すか、画像をその行にドラッグしてください。行を押してから Ctrl+V で、コピーした画像も貼れます。ひな形の画像の枠に収まる大きさで入れかえます。入れなかった画像は、ひな形のままです。</p>
+            <div id="tplImgList"></div>
+          </details>
+          <input type="file" id="file-img" hidden accept=".png,.jpg,.jpeg,.gif,.bmp,.webp,.pdf,image/*"></div>
         <label for="f-taiyo">貸与資料</label><textarea id="f-taiyo" rows="4" placeholder="1 行に 1 つ"></textarea>
         <label for="f-nengetsu">表紙の年月</label><input type="text" id="f-nengetsu" placeholder="令和8年12月">
       </div>
@@ -289,7 +306,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.9.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.10.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
     <span id="dl" hidden><br>ダウンロード：<a href="download/GyomuKeikaku.zip">アプリ（EXE）</a>　<a href="download/gyomu-keikaku-html.zip">HTML 版</a></span>
   </footer>
@@ -1138,7 +1155,7 @@
   }
   async function mapFromImage(file) {
     const bmp = await createImageBitmap(file);
-    const ext = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg' }[extOf(file.name)];
+    const ext = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg' }[extOf(file.name)] || { 'image/png': 'png', 'image/jpeg': 'jpeg' }[file.type];
     if (ext) return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), ext, w: bmp.width, h: bmp.height };
     const cv = document.createElement('canvas');
     cv.width = bmp.width; cv.height = bmp.height;
@@ -1270,11 +1287,12 @@
     try { localStorage.setItem(TPL_KEY, JSON.stringify({ name: state.tpl.name, b64: toB64(buf) })); } catch (e) { }
     setSlot('tpl', 'ok', `${state.tpl.name}（次からもこのひな形を使います）`);
     await readTplChecks(buf);
+    await readTplImgs(buf);
   }
   async function restoreTpl() {
     try {
       const s = JSON.parse(localStorage.getItem(TPL_KEY) || 'null');
-      if (s && s.b64) { state.tpl = { name: s.name, buf: fromB64(s.b64) }; setSlot('tpl', 'ok', `${s.name}（前に入れたひな形）`); readTplChecks(state.tpl.buf); }
+      if (s && s.b64) { state.tpl = { name: s.name, buf: fromB64(s.b64) }; setSlot('tpl', 'ok', `${s.name}（前に入れたひな形）`); readTplChecks(state.tpl.buf); readTplImgs(state.tpl.buf); }
     } catch (e) { }
     refresh();
   }
@@ -1432,6 +1450,87 @@
       return `${h}<label><input type="checkbox" data-i="${i}"${c.on ? ' checked' : ''}> <span>${esc(c.text).replace(/\n/g, '<br>')}</span></label>`;
     }).join('');
   }
+  // ひな形の中の画像（差しかえられる）。順番は word/document.xml の中の画像（pic:pic）の順
+  const NS_PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+  let tplImgs = [];   // { label, size, src（ひな形の画像の URL）, img（差しかえる画像）, url }
+  let tplImgOn = -1;  // Ctrl+V で貼る先
+  async function readTplImgs(buf) {
+    tplImgs.forEach(t => { if (t.src) URL.revokeObjectURL(t.src); if (t.url) URL.revokeObjectURL(t.url); });
+    tplImgs = [];
+    try {
+      const zip = await JSZip.loadAsync(buf);
+      const d = parseXml(await zip.file('word/document.xml').async('string'));
+      const rels = parseXml(await zip.file('word/_rels/document.xml.rels').async('string'));
+      const target = id => { const r = [...rels.documentElement.childNodes].find(n => n.nodeType === 1 && n.getAttribute('Id') === id); return r ? r.getAttribute('Target') : ''; };
+      const body = d.getElementsByTagNameNS(W, 'body')[0];
+      const topOf = n => { while (n && n.parentNode !== body) n = n.parentNode; return n; };
+      const isHead = p => p.localName === 'p' && pText(p).trim() && pText(p).trim().length < 40 && (/heading|見出し/i.test(styleOf(p)) || child(child(p, 'pPr'), 'numPr'));
+      for (const pic of d.getElementsByTagNameNS(NS_PIC, 'pic')) {
+        const blip = pic.getElementsByTagNameNS(NS_A, 'blip')[0];
+        const ext = pic.getElementsByTagNameNS(NS_A, 'ext')[0];
+        const tp = topOf(pic);
+        // 図の題（すぐ下の「図－○ ○○」）か、その章の見出し
+        let label = '';
+        for (let n = tp && tp.nextSibling, k = 0; n && k < 4; n = n.nextSibling) {
+          if (n.nodeType !== 1) continue; k++;
+          const t = pText(n).trim();
+          if (/図－/.test(t)) { label = '図：' + t.replace(/^.*ARABIC\s*/, '').replace(/^図－[\s\S]*?[\s　]+/, '').trim(); break; }
+        }
+        if (!label) {
+          let n = tp; while (n && !(n.nodeType === 1 && isHead(n))) n = n.previousSibling;
+          label = n ? `${pText(n).trim()}の画像` : '表紙・はじめの画像';
+        }
+        const path = blip ? target(blip.getAttributeNS(R_NS, 'embed')) : '';
+        const f = path && zip.file('word/' + path.replace(/^\//, '').replace(/^word\//, ''));
+        const src = f ? URL.createObjectURL(new Blob([await f.async('uint8array')], { type: /\.png$/i.test(path) ? 'image/png' : /\.gif$/i.test(path) ? 'image/gif' : 'image/jpeg' })) : '';
+        const cm = ext ? `${(+ext.getAttribute('cx') / 360000).toFixed(1)} × ${(+ext.getAttribute('cy') / 360000).toFixed(1)} cm` : '';
+        tplImgs.push({ label, size: cm, src, img: null, url: '' });
+      }
+    } catch (e) { console.error(e); }
+    renderTplImgs();
+  }
+  function renderTplImgs() {
+    const n = tplImgs.filter(t => t.img).length;
+    $('tplImgsSum').textContent = !state.tpl ? '業務計画書のひな形を入れると、ひな形の中の画像がここに出ます'
+      : !tplImgs.length ? 'ひな形の中に画像はありません'
+        : `ひな形の画像 ${tplImgs.length} 枚${n ? `（${n} 枚を差しかえます）` : ''}。ここを押すと、差しかえる画像を入れられます`;
+    $('tplImgList').innerHTML = tplImgs.map((t, i) => `<div class="timg${i === tplImgOn ? ' on' : ''}" data-i="${i}" tabindex="0" aria-label="${esc(t.label)}">` +
+      (t.src ? `<img src="${t.src}" alt="ひな形の画像">` : '<span class="ph">ひな形の画像</span>') +
+      `<div><b>${esc(t.label)}</b><span class="note">${esc(t.size)}${t.img ? `　→ ${esc(t.img.name)} に差しかえ` : ''}</span>` +
+      `<div class="row-btns"><button type="button" data-a="pick">画像を選ぶ</button>${t.img ? '<button type="button" data-a="undo">もとにもどす</button>' : ''}</div></div>` +
+      (t.url ? `<img class="new" src="${t.url}" alt="差しかえる画像">` : '<span class="ph new">ドラッグ<br>または Ctrl+V</span>') + '</div>').join('');
+  }
+  async function setTplImg(i, file) {
+    if (!file || i < 0 || !tplImgs[i]) return;
+    try {
+      const x = extOf(file.name) || (file.type.split('/')[1] || '');
+      const img = x === 'pdf' ? await mapFromPdf(await file.arrayBuffer(), file.name) : await mapFromImage(file);
+      const t = tplImgs[i];
+      if (t.url) URL.revokeObjectURL(t.url);
+      t.img = img; t.url = URL.createObjectURL(new Blob([img.bytes], { type: 'image/' + img.ext }));
+      tplImgOn = i; renderTplImgs();
+    } catch (e) { alert('この画像を読めませんでした：' + (e.message || e)); }
+  }
+  $('tplImgList').addEventListener('click', e => {
+    const box = e.target.closest('.timg');
+    if (!box) return;
+    const i = +box.dataset.i, a = e.target.closest('button[data-a]');
+    tplImgOn = i;
+    if (a && a.dataset.a === 'pick') { $('file-img').click(); return; }
+    if (a && a.dataset.a === 'undo') { const t = tplImgs[i]; if (t.url) URL.revokeObjectURL(t.url); t.img = null; t.url = ''; }
+    renderTplImgs();
+    const again = $('tplImgList').querySelector(`.timg[data-i="${i}"]`); if (again && !a) again.focus();
+  });
+  $('file-img').addEventListener('change', e => { setTplImg(tplImgOn, e.target.files[0]); e.target.value = ''; });
+  // コピーした画像を貼る（文字の欄に貼るときはそのまま）
+  document.addEventListener('paste', e => {
+    if (tplImgOn < 0 || !$('tplImgs').open || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+    const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(f => /^image\//.test(f.type));
+    if (!f) return;
+    e.preventDefault();
+    setTplImg(tplImgOn, new File([f], f.name && f.name !== 'image.png' ? f.name : `貼り付けた画像.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }));
+  });
+
   // ひな形の「品質確保に向けたチェック項目」の表の項目を読む（なければ、ダミーのひな形と同じ 9 項目）
   async function readTplChecks(buf) {
     try {
@@ -1602,6 +1701,7 @@
     });
     v.shosa = Math.max(1, num0('f-shosa', v.chukan + 2));
     v.checks = checks.filter(c => c.on).map(c => c.text);
+    v.tplImgs = tplImgs.map(t => t.img);
     v.stds = sp.stds; v.seika = sp.seika;
     const pm = /^(.{1,4}?[都道府県])/.exec(v.hatchu);
     v.pref = pm ? pm[1] : sp.pref || '';
@@ -1742,6 +1842,12 @@
     const done = () => { filled++; };
     const name = p => p ? p.name : '';
     const N = s => String(s || '');
+
+    // ひな形の画像の差しかえ（2 の画面で入れたもの。順番はひな形の中の画像の順）
+    if (v.tplImgs && v.tplImgs.some(Boolean)) {
+      const pics = [...doc.getElementsByTagNameNS(NS_PIC, 'pic')];
+      for (let i = 0; i < pics.length; i++) if (v.tplImgs[i] && await replacePicture(zip, pics[i], v.tplImgs[i])) done();
+    }
 
     // 発注者側の呼び方：ひな形の「監督員」「調査職員」「総括調査員」などを、2 の画面で選んだ呼び方にそろえる
     // （このあとで入れる、特記仕様書から写した文はそのまま）
@@ -2398,13 +2504,14 @@
     return doc.importNode(r.documentElement, true);
   }
 
-  // 位置図を段落に入れる（文字の幅いっぱい、縦は 20 cm まで）
-  async function addPicture(zip, doc, p, img) {
+  // 画像を Word の中にしまい、つなぎの番号（rId）を返す
+  let mediaN = 0;
+  async function addMedia(zip, img, name) {
     const relPath = 'word/_rels/document.xml.rels';
     const rels = parseXml(await zip.file(relPath).async('string'));
     const ids = [...rels.documentElement.childNodes].filter(n => n.nodeType === 1).map(n => +(/^rId(\d+)$/.exec(n.getAttribute('Id')) || [0, 0])[1]);
     const rid = 'rId' + (Math.max(0, ...ids) + 1);
-    let media = `media/ichizu_${Date.now().toString(36)}.${img.ext}`;
+    const media = `media/${name}_${Date.now().toString(36)}${++mediaN}.${img.ext}`;
     zip.file('word/' + media, img.bytes);
     const rel = rels.createElementNS('http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship');
     rel.setAttribute('Id', rid); rel.setAttribute('Type', R_NS + '/image'); rel.setAttribute('Target', media);
@@ -2416,6 +2523,30 @@
       ct = ct.replace('</Types>', `<Default Extension="${img.ext}" ContentType="image/${img.ext}"/></Types>`);
       zip.file(ctPath, ct);
     }
+    return rid;
+  }
+  // ひな形の画像（pic:pic）を差しかえる：ひな形の画像の枠に収まる大きさ（縦横の比はそのまま）、切り取りは外す
+  async function replacePicture(zip, pic, img) {
+    const blip = pic.getElementsByTagNameNS(NS_A, 'blip')[0];
+    if (!blip) return false;
+    blip.setAttributeNS(R_NS, 'r:embed', await addMedia(zip, img, 'sashikae'));
+    for (const sr of [...pic.getElementsByTagNameNS(NS_A, 'srcRect')]) sr.parentNode.removeChild(sr);
+    let fr = pic.parentNode;
+    while (fr && fr.localName !== 'inline' && fr.localName !== 'anchor') fr = fr.parentNode;
+    const ext = fr ? [...fr.childNodes].find(n => n.nodeType === 1 && n.localName === 'extent') : null;
+    const xext = pic.getElementsByTagNameNS(NS_A, 'ext')[0];
+    const box = ext || xext;
+    if (box && img.w && img.h) {
+      const cx0 = +box.getAttribute('cx'), cy0 = +box.getAttribute('cy');
+      const k = Math.min(cx0 / img.w, cy0 / img.h);
+      const cx = String(Math.round(img.w * k)), cy = String(Math.round(img.h * k));
+      for (const e of [ext, xext]) if (e) { e.setAttribute('cx', cx); e.setAttribute('cy', cy); }
+    }
+    return true;
+  }
+  // 位置図を段落に入れる（文字の幅いっぱい、縦は 20 cm まで）
+  async function addPicture(zip, doc, p, img) {
+    const rid = await addMedia(zip, img, 'ichizu');
     const maxW = 9070 * 635, maxH = 20 * 360000;
     let cx = maxW, cy = Math.round(maxW * img.h / img.w);
     if (cy > maxH) { cy = maxH; cx = Math.round(maxH * img.w / img.h); }
@@ -3177,16 +3308,21 @@
   for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, e => {
     e.preventDefault();
     const li = rowOf(e);
-    drop.classList.toggle('over', !li);
+    const ti = e.target && e.target.closest ? e.target.closest('.timg') : null;
+    drop.classList.toggle('over', !li && !ti);
     clearRows(); if (li) li.classList.add('over');
+    document.querySelectorAll('.timg.over').forEach(t => { if (t !== ti) t.classList.remove('over'); });
+    if (ti) ti.classList.add('over');
   });
   for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, e => {
     e.preventDefault();
-    if (ev === 'drop' || !e.relatedTarget) { drop.classList.remove('over'); clearRows(); }
+    if (ev === 'drop' || !e.relatedTarget) { drop.classList.remove('over'); clearRows(); document.querySelectorAll('.timg.over').forEach(t => t.classList.remove('over')); }
   });
   // 行の上に落としたら、その行のファイルとして入れる
   document.addEventListener('drop', e => {
     if (!e.dataTransfer) return;
+    const ti = e.target && e.target.closest ? e.target.closest('.timg') : null;
+    if (ti && e.dataTransfer.files.length) { setTplImg(+ti.dataset.i, e.dataTransfer.files[0]); return; }
     if (!e.dataTransfer.files.length) {
       setStatus('ファイルを受け取れませんでした。メールの添付ファイルや ZIP の中のファイルを直接ドラッグすると、こうなります。いったんデスクトップなどに保存してから、もう一度入れてください。', true);
       return;

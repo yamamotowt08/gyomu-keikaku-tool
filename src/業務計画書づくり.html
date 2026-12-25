@@ -93,6 +93,7 @@
   .items dt { color: var(--sub); }
   .items dd { margin: 0; }
   .items dd ul { margin: 0; padding-left: 1.2em; }
+  select.auto { width: auto; max-width: 100%; }
   .shokan { margin-top: 8px; }
   .shokan select { width: auto; flex: 0 1 18em; }
   .people { width: 100%; border-collapse: collapse; font-size: .92rem; }
@@ -200,6 +201,13 @@
           <span>市町村</span><input type="text" id="f-shi">
         </div>
         <label for="f-hatchu">発注者</label><input type="text" id="f-hatchu">
+        <label for="f-kantoku">発注者側の呼び方</label>
+        <div><div class="inline"><select id="f-kantoku" class="auto">
+            <option value="監督員">監督員（総括監督員・主任監督員・監督員）</option>
+            <option value="調査職員">調査職員（総括調査員・主任調査員・調査員）</option>
+            <option value="監督職員">監督職員（総括監督員・主任監督員・監督員）</option>
+          </select></div>
+          <p class="note" id="kantokuNote">業務計画書の「監督員に提出する」などの言葉と、連絡体制の図の発注者の欄（総括○○員など）をこの呼び方にそろえます。</p></div>
         <label for="f-from">履行期間</label>
         <div><div class="inline kikan"><input type="date" id="f-from" aria-label="履行期間のはじめ"><span>から</span><input type="date" id="f-to" aria-label="履行期間のおわり"><span>まで</span></div>
           <p class="note" id="kikanNote">はじめが空のときは「契約の日」から。特記仕様書に書かれていないときは、ここで入れてください（工程表の月はここから決まります）。</p></div>
@@ -268,7 +276,7 @@
   </div>
 
   <footer>
-    v<span id="ver">1.7.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
+    v<span id="ver">1.8.0</span> ・ 入れたファイルはこのパソコンの中だけで読み、どこにも送りません。
     「近くの病院を調べる」を押したときだけ、さがす場所の地名を国土地理院と OpenStreetMap（地図のデータ）に送ります。
     <span id="dl" hidden><br>ダウンロード：<a href="download/GyomuKeikaku.zip">アプリ（EXE）</a>　<a href="download/gyomu-keikaku-html.zip">HTML 版</a></span>
   </footer>
@@ -705,7 +713,7 @@
     const all = paras.join('\n');
     const find = re => S.sections.find(s => re.test(s.key));
     const v = { gyomu: '', mokuteki: '', basho: '', kyu: '', suikei: '', kasen: '', shi: '', hatchu: '', pref: '',
-                from: '', to: '', chukan: '', shosa: '', taiyo: [], items: [], stds: [], seika: null };
+                from: '', to: '', chukan: '', shosa: '', kantoku: '', taiyo: [], items: [], stds: [], seika: null };
 
     // 「業務名：○○」「業務名　○○」「業 務 名 ○○」のような書き方
     const LAB = {
@@ -859,6 +867,13 @@
     const cm = /中間[^。、]{0,12}?[（(]?\s*([0-9０-９]+)\s*回/.exec(flat);
     if (cm) v.chukan = String(+nk(cm[1]));
     else if (/中間/.test(flat) && /打合/.test(flat)) v.chukan = '1';
+    // 発注者側の呼び方（調査職員・監督職員・監督員のうち、いちばん多く書かれているもの）
+    {
+      const cnt = re => (flat.match(re) || []).length;
+      const n = { 調査職員: cnt(/調査職員|総括調査員|主任調査員/g), 監督職員: cnt(/監督職員/g), 監督員: cnt(/監督員/g) };
+      const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+      if (top[1]) { v.kantoku = top[0]; v.kantokuN = n; }
+    }
     // 照査（「照査は○回」「照査を○回」など）
     const shm = /照査[^。]{0,20}?([0-9０-９]+)\s*回/.exec(flat);
     if (shm && +nk(shm[1]) <= 20) v.shosa = String(+nk(shm[1]));
@@ -1316,6 +1331,11 @@
     put('f-basho', v.basho); put('f-kyu', v.kyu); put('f-suikei', v.suikei); put('f-kasen', v.kasen); put('f-shi', v.shi);
     put('f-hatchu', v.hatchu); put('f-from', isoDate(v.from)); put('f-to', isoDate(v.to, true)); put('f-chukan', v.chukan);
     if (v.shosa) { $('f-shosa').value = v.shosa; shosaUser = true; }
+    if (v.kantoku) {
+      $('f-kantoku').value = v.kantoku;
+      $('kantokuNote').textContent = `特記仕様書では「${v.kantoku}」と書かれています（${Object.entries(v.kantokuN).filter(([, c]) => c).map(([k, c]) => `${k} ${c} か所`).join('・')}）。` +
+        '業務計画書の「監督員に提出する」などの言葉と、連絡体制の図の発注者の欄（総括○○員など）をこの呼び方にそろえます。';
+    }
     countShow();
     kikanShow(v);
     put('f-taiyo', v.taiyo.join('\n'));
@@ -1484,7 +1504,7 @@
     const v = {
       gyomu: $('f-gyomu').value.trim(), mokuteki: $('f-mokuteki').value.trim(), basho: $('f-basho').value.trim(),
       kyu: $('f-kyu').value.trim(), suikei: $('f-suikei').value.trim(), kasen: $('f-kasen').value.trim(), shi: $('f-shi').value.trim(),
-      hatchu: $('f-hatchu').value.trim(), from: warekiDate($('f-from').value), to: warekiDate($('f-to').value),
+      hatchu: $('f-hatchu').value.trim(), kantoku: $('f-kantoku').value, from: warekiDate($('f-from').value), to: warekiDate($('f-to').value),
       chukan: num0('f-chukan', 1),
       taiyo: lines($('f-taiyo').value), nengetsu: $('f-nengetsu').value.trim(),
     };
@@ -1636,6 +1656,20 @@
     const done = () => { filled++; };
     const name = p => p ? p.name : '';
     const N = s => String(s || '');
+
+    // 発注者側の呼び方：ひな形の「監督員」「調査職員」「総括調査員」などを、2 の画面で選んだ呼び方にそろえる
+    // （このあとで入れる、特記仕様書から写した文はそのまま）
+    if (v.kantoku) {
+      const ch = v.kantoku === '調査職員' ? ['調', '査'] : ['監', '督'];
+      const other = v.kantoku === '調査職員' ? ['監', '督'] : ['調', '査'];
+      const word = new RegExp(`(?<!総括|主任)(${['監督職員', '調査職員', '監督員'].filter(w => w !== v.kantoku).join('|')})`);
+      for (const p of [...doc.getElementsByTagNameNS(W, 'p')]) {
+        filled += replaceInP(p, new RegExp(`(総括|主任)${other.join('')}員`), (m, a) => `${a}${ch.join('')}員`);
+        // 発注者の欄の「調　査　員　○○ ○○」（字の間の空白はそのまま）
+        filled += replaceInP(p, new RegExp(`^([\\s　]*)${other[0]}([\\s　]*)${other[1]}([\\s　]*)員(?=[\\s　]+[○〇])`), (m, a, b, c) => `${a}${ch[0]}${b}${ch[1]}${c}員`);
+        filled += replaceInP(p, word, v.kantoku);
+      }
+    }
 
     // 見出しの次の段落
     const findHead = label => top().find(p => key(pText(p)) === key(label) && (styleOf(p) || child(child(p, 'pPr'), 'numPr')));

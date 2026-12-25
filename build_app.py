@@ -8,6 +8,7 @@
 3. dist/ に 業務計画書づくり.exe と、EXE と HTML 版を入れた GyomuKeikaku.zip、リリース用の gyomu-keikaku-tool.html を作る
    （ZIP の中の日本語のファイル名は、日本語の Windows で文字化けしないように Shift_JIS で書く）
 4. 公開ページ（GitHub Pages）用に、部品入りの HTML 版を index.html としてコピーする（会社のネットで部品が読めなくても動くように）
+5. 公開ページの download/ に、配る ZIP と HTML 版の ZIP を置く（会社のパソコンではリリースのファイルを落とせないので）
 """
 import shutil
 import subprocess
@@ -22,6 +23,7 @@ EXE = HERE / 'app' / 'bin' / 'Release' / 'net48' / 'GyomuKeikaku.exe'
 APP_NAME = '業務計画書づくり.exe'
 ZIP_NAME = 'GyomuKeikaku.zip'
 RELEASE_HTML = 'gyomu-keikaku-tool.html'
+HTML_ZIP = 'gyomu-keikaku-html.zip'     # 公開ページの download/ に置く HTML 版
 
 
 class ShiftJisName(zipfile.ZipInfo):
@@ -53,5 +55,16 @@ shutil.copy2(HTML, HERE / 'dist' / RELEASE_HTML)
 # 4. 公開ページ
 shutil.copy2(HTML, HERE / 'index.html')
 print('index.html（公開ページ）を作りました')
+
+# 5. 会社のパソコンでは GitHub のリリースからダウンロードできない（クリックできない）ので、
+#    公開ページ（github.io）の中にも置いて、画面のリンク（公開ページのときだけ出る）から落とせるようにする
+DL = HERE / 'download'
+DL.mkdir(exist_ok=True)
+shutil.copy2(HERE / 'dist' / ZIP_NAME, DL / ZIP_NAME)
+with zipfile.ZipFile(DL / HTML_ZIP, 'w') as z:
+    info = ShiftJisName.from_file(HTML, HTML.name)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    z.writestr(info, HTML.read_bytes())
+print(f'download/ に {ZIP_NAME}・{HTML_ZIP} を置きました（公開ページの「ダウンロード」から落とせる）')
 for f in sorted((HERE / 'dist').iterdir()):
     print(f'dist/{f.name}（{f.stat().st_size // 1024} KB）')
